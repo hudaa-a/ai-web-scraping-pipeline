@@ -76,6 +76,21 @@ def normalize_text(valeur):
     return texte or None
 
 
+def remove_repeated_prefix(text):
+    """Si les 40 premiers caractères réapparaissent plus loin, garde la 2e occurrence."""
+    if _est_vide(text):
+        return text
+    texte = str(text)
+    if len(texte) < 40:
+        return texte
+    prefixe = texte[:40]
+    # Cherche le préfixe après le début, pour ignorer la première occurrence
+    deuxieme = texte.find(prefixe, 1)
+    if deuxieme != -1:
+        return texte[deuxieme:]
+    return texte
+
+
 def parse_rating(valeur):
     """Convertit 'One'..'Five' en entier 1..5, ou None si inconnu."""
     if _est_vide(valeur):
@@ -171,7 +186,9 @@ def clean(records):
 
     df["url"] = df["url"].apply(lambda v: None if _est_vide(v) else str(v).strip())
     df["title"] = df["title"].apply(normalize_text)
-    df["description"] = df["description"].apply(normalize_text)
+    df["description"] = df["description"].apply(normalize_text).apply(
+        lambda v: remove_repeated_prefix(v) if not _est_vide(v) else v
+    )
     df["author"] = df["author"].apply(normalize_text)
     df["site_category"] = df["site_category"].apply(normalize_text)
     df["source"] = df["source"].apply(lambda v: None if _est_vide(v) else str(v).strip())
