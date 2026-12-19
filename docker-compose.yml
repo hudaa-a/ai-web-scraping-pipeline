@@ -1,0 +1,24 @@
+# Base PostgreSQL du pipeline de scraping
+services:
+  db:
+    image: postgres:16
+    container_name: scraping-db
+    environment:
+      POSTGRES_USER: scraper
+      POSTGRES_PASSWORD: scraper
+      POSTGRES_DB: scraping
+    ports:
+      - "5432:5432"
+    volumes:
+      # Données persistantes
+      - pgdata:/var/lib/postgresql/data
+      # Scripts d'initialisation (exécutés au premier démarrage)
+      - ./db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scraper -d scraping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
