@@ -1,6 +1,6 @@
 # AI-Powered Web Scraping
 
 Membres :
-- Ishy
+- Sabrine 
 - Rania
-- Huda
+- Houda
