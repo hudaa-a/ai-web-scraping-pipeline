@@ -1,0 +1,13 @@
+---
+alwaysApply: true
+---
+
+# Projet AI-Powered Web Scraping
+
+Le projet est fait par 3 étudiantes. Propriétaires : Ishy = scraper/ ; Rania = nlp/ et notebooks/ ; Huda = db/, api/, dashboard/, docker-compose.yml. Ne jamais modifier le dossier d'une autre personne sans qu'on le demande explicitement.
+
+Sites scrapés : books.toscrape.com (Scrapy) et quotes.toscrape.com/js/ (Playwright). Respecter robots.txt, 0,5 s entre requêtes, User-Agent "ai-web-scraping-pipeline (projet etudiant)".
+
+Contrat JSON d'un enregistrement, à respecter partout : id (16 premiers caractères du sha1 de l'url), url, source, type ("book" ou "quote"), title, description (texte nettoyé), price (float ou null), rating (int 1-5 ou null), in_stock (bool ou null), author (texte ou null), site_category (genre du site pour les livres, premier tag pour les citations), tags (liste), published_date (AAAA-MM-JJ ou null), scraped_at (ISO 8601 UTC), category (prédiction du modèle ou null), category_score (float 0-1 ou null), entities (liste de {text, label, score}).
+
+Les commandes se lancent depuis la racine du dépôt avec python -m (ex. python -m scraper.run). Code simple, commenté en français, avec des tests pytest.
