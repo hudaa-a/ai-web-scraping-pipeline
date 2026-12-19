@@ -1,6 +1,9 @@
 """API FastAPI pour consulter les items scrapés."""
 
-from fastapi import FastAPI, HTTPException, Query
+from datetime import date, datetime
+from decimal import Decimal
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -23,15 +26,25 @@ COLONNES_ITEM = """
 """
 
 
+def _json_valeur(valeur):
+    """Convertit Decimal, dates et datetime en types JSON (float, int, str)."""
+    if isinstance(valeur, Decimal):
+        return float(valeur)
+    if isinstance(valeur, datetime):
+        return valeur.isoformat()
+    if isinstance(valeur, date):
+        return valeur.isoformat()
+    return valeur
+
+
+def _json_ligne(ligne):
+    """Convertit une ligne SQL en dictionnaire sérialisable en JSON."""
+    return {cle: _json_valeur(val) for cle, val in dict(ligne).items()}
+
+
 def _item_depuis_ligne(ligne):
     """Convertit une ligne SQL en dictionnaire JSON (price en float, dates ISO)."""
-    item = dict(ligne)
-    if item.get("price") is not None:
-        item["price"] = float(item["price"])
-    if item.get("published_date") is not None:
-        item["published_date"] = item["published_date"].isoformat()
-    if item.get("scraped_at") is not None:
-        item["scraped_at"] = item["scraped_at"].isoformat()
+    item = _json_ligne(ligne)
     if item.get("tags") is None:
         item["tags"] = []
     return item
@@ -133,5 +146,113 @@ def get_item(item_id: str):
         ).mappings().all()
 
     item = _item_depuis_ligne(ligne)
-    item["entities"] = [dict(entite) for entite in entites]
+    item["entities"] = [_json_ligne(entite) for entite in entites]
     return item
+
+
+@app.get("/categories")
+def list_categories():
+    """Liste chaque catégorie avec son nombre d'items, du plus grand au plus petit."""
+    with engine.connect() as conn:
+        lignes = conn.execute(
+            text(
+                """
+                SELECT category, COUNT(*) AS count
+                FROM items
+                WHERE category IS NOT NULL
+                GROUP BY category
+                ORDER BY count DESC, category
+                """
+            )
+        ).mappings().all()
+    return [_json_ligne(ligne) for ligne in lignes]
+
+
+@app.get("/stats")
+def stats():
+    """Agrège les totaux, catégories, sources, entités fréquentes et derniers runs."""
+    with engine.connect() as conn:
+        totaux = conn.execute(
+            text(
+                """
+                SELECT
+                    COUNT(*) AS n_items,
+                    COUNT(*) FILTER (WHERE type = 'book') AS n_books,
+                    COUNT(*) FILTER (WHERE type = 'quote') AS n_quotes,
+                    ROUND(AVG(price)::numeric, 2) AS avg_price
+                FROM items
+                """
+            )
+        ).mappings().one()
+
+        par_categorie = conn.execute(
+            text(
+                """
+                SELECT
+                    category,
+                    COUNT(*) AS count,
+                    ROUND(AVG(price)::numeric, 2) AS avg_price,
+                    ROUND(AVG(category_score)::numeric, 2) AS avg_score
+                FROM items
+                WHERE category IS NOT NULL
+                GROUP BY category
+                ORDER BY count DESC, category
+                """
+            )
+        ).mappings().all()
+
+        par_source = conn.execute(
+            text(
+                """
+                SELECT source, COUNT(*) AS count
+                FROM items
+                GROUP BY source
+                ORDER BY count DESC, source
+                """
+            )
+        ).mappings().all()
+
+        top_entites = conn.execute(
+            text(
+                """
+                SELECT text, label, COUNT(*) AS count
+                FROM entities
+                GROUP BY text, label
+                ORDER BY count DESC, text, label
+                LIMIT 15
+                """
+            )
+        ).mappings().all()
+
+        derniers_runs = conn.execute(
+            text(
+                """
+                SELECT id, started_at, finished_at, status, n_items, message
+                FROM pipeline_runs
+                ORDER BY started_at DESC, id DESC
+                LIMIT 5
+                """
+            )
+        ).mappings().all()
+
+    return {
+        "totals": _json_ligne(totaux),
+        "by_category": [_json_ligne(ligne) for ligne in par_categorie],
+        "by_source": [_json_ligne(ligne) for ligne in par_source],
+        "top_entities": [_json_ligne(ligne) for ligne in top_entites],
+        "last_runs": [_json_ligne(ligne) for ligne in derniers_runs],
+    }
+
+
+def _lancer_pipeline(skip_scrape):
+    """Importe pipeline.run au moment de l'exécution (modèles lourds, fichier pas encore là)."""
+    from pipeline import run
+
+    run(skip_scrape=skip_scrape)
+
+
+@app.post("/run-pipeline", status_code=202)
+def run_pipeline(background_tasks: BackgroundTasks, skip_scrape: bool = False):
+    """Lance le pipeline en arrière-plan et répond tout de suite (202)."""
+    background_tasks.add_task(_lancer_pipeline, skip_scrape)
+    return {"status": "accepted", "skip_scrape": skip_scrape}
