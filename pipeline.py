@@ -4,9 +4,11 @@ import argparse
 import json
 from pathlib import Path
 
+from nlp.enrich import enrich_all
 from scraper.run import scrape_and_clean
 
 FICHIER_CLEAN = Path("data/clean.json")
+FICHIER_ENRICHED = Path("data/enriched.json")
 
 
 def run(skip_scrape=False, limit=None):
@@ -23,6 +25,12 @@ def run(skip_scrape=False, limit=None):
         enregistrements = enregistrements[:limit]
 
     # Étape 2 (Rania)
+    print(f"2/3 Enrichissement IA de {len(enregistrements)} enregistrements")
+    enregistrements = enrich_all(enregistrements)
+    FICHIER_ENRICHED.write_text(
+        json.dumps(enregistrements, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
     # Étape 3 (Huda)
 
