@@ -1,0 +1,51 @@
+"""Pipeline complet : collecte, enrichissement NLP, puis stockage et API."""
+
+import argparse
+import json
+from pathlib import Path
+
+from scraper.run import scrape_and_clean
+
+FICHIER_CLEAN = Path("data/clean.json")
+
+
+def run(skip_scrape=False, limit=None):
+    """Enchaîne les étapes du pipeline et renvoie les enregistrements."""
+    # Étape 1 (Ishy)
+    print("1/3 Collecte et nettoyage")
+    if skip_scrape and FICHIER_CLEAN.exists():
+        with FICHIER_CLEAN.open(encoding="utf-8") as fichier:
+            enregistrements = json.load(fichier)
+    else:
+        enregistrements = scrape_and_clean(skip_scrape=skip_scrape)
+
+    if limit is not None:
+        enregistrements = enregistrements[:limit]
+
+    # Étape 2 (Rania)
+
+    # Étape 3 (Huda)
+
+    return enregistrements
+
+
+def main():
+    """Point d'entrée : python pipeline.py [--skip-scrape] [--limit N]."""
+    parser = argparse.ArgumentParser(description="Pipeline de scraping, NLP et stockage")
+    parser.add_argument(
+        "--skip-scrape",
+        action="store_true",
+        help="Réutilise data/clean.json s'il existe, sans relancer les scrapers",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Ne garder que les N premiers enregistrements",
+    )
+    args = parser.parse_args()
+    run(skip_scrape=args.skip_scrape, limit=args.limit)
+
+
+if __name__ == "__main__":
+    main()
