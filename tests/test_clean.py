@@ -1,6 +1,6 @@
 """Tests des fonctions de nettoyage et du format du contrat JSON."""
 
-from scraper.clean import clean, normalize_text, parse_price
+from scraper.clean import clean, normalize_text, parse_price, remove_repeated_prefix
 
 
 def test_parse_price_extrait_le_montant():
@@ -16,6 +16,17 @@ def test_normalize_text_nettoie_et_gere_le_vide():
     assert normalize_text("  Un   texte  ...more") == "Un texte"
     assert normalize_text("   ") is None
     assert normalize_text(None) is None
+
+
+def test_remove_repeated_prefix_garde_le_texte_complet():
+    """Si le début tronqué est répété, on ne conserve que le texte complet."""
+    debut = "It's hard to imagine a world without A Light in the Attic."
+    texte = debut + " This now-classic collection..." + debut + " Full description here."
+    assert texte[:40] == debut[:40]
+    assert remove_repeated_prefix(texte) == debut + " Full description here."
+    assert remove_repeated_prefix("Texte unique sans répétition.") == (
+        "Texte unique sans répétition."
+    )
 
 
 def test_clean_dedoublonne_et_respecte_le_contrat():
