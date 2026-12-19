@@ -1,0 +1,50 @@
+"""Tests des fonctions de nettoyage et du format du contrat JSON."""
+
+from scraper.clean import clean, normalize_text, parse_price
+
+
+def test_parse_price_extrait_le_montant():
+    """parse_price accepte £ et Â£, et renvoie None s'il n'y a pas de nombre."""
+    assert parse_price("£51.77") == 51.77
+    assert parse_price("Â£13.99") == 13.99
+    assert parse_price("prix inconnu") is None
+    assert parse_price(None) is None
+
+
+def test_normalize_text_nettoie_et_gere_le_vide():
+    """normalize_text réduit les espaces, retire '...more' et renvoie None si vide."""
+    assert normalize_text("  Un   texte  ...more") == "Un texte"
+    assert normalize_text("   ") is None
+    assert normalize_text(None) is None
+
+
+def test_clean_dedoublonne_et_respecte_le_contrat():
+    """Deux enregistrements identiques n'en laissent qu'un, au format du contrat."""
+    brut = {
+        "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+        "source": "books.toscrape.com",
+        "type": "book",
+        "title": "A Light in the Attic",
+        "description": "It's hard to imagine a world without A Light in the Attic.",
+        "price_raw": "£51.77",
+        "rating_raw": "Three",
+        "availability_raw": "In stock (22 available)",
+        "author": None,
+        "site_category": "Poetry",
+        "tags": [],
+        "published_date": None,
+        "scraped_at": "2026-12-19T12:00:00+00:00",
+    }
+
+    resultats = clean([brut, dict(brut)])
+
+    assert len(resultats) == 1
+    item = resultats[0]
+    assert isinstance(item["price"], float)
+    assert item["price"] == 51.77
+    assert isinstance(item["rating"], int)
+    assert item["rating"] == 3
+    assert item["in_stock"] is True
+    assert isinstance(item["id"], str)
+    assert len(item["id"]) == 16
+    assert item["entities"] == []
