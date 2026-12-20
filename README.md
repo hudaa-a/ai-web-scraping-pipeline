@@ -220,7 +220,66 @@ Le détail des métriques, des erreurs et des figures se trouve dans [notebooks/
 
 ## Base, API et dashboard
 
-À compléter
+PostgreSQL 16 tourne dans Docker (`docker-compose.yml`). Au premier démarrage, `db/init.sql` crée le schéma. `api/store.py` enregistre les items en upsert (`ON CONFLICT (id)`), remplace leurs entités, et journalise chaque exécution dans `pipeline_runs`.
+
+### Schéma
+
+| Table | Rôle |
+| --- | --- |
+| `items` | Un enregistrement du contrat JSON, sans la liste d'entités. Clé `id`, `url` unique, `type` limité à `book`, `quote`, `product` ou `article`, `rating` entre 1 et 5. |
+| `entities` | Entités nommées d'un item (relation 1-N). `item_id` référence `items(id)` avec `ON DELETE CASCADE`. |
+| `pipeline_runs` | Journal des lancements : `started_at`, `finished_at`, `status` (`running` par défaut), `n_items`, `message`. |
+
+La recherche plein texte s'appuie sur la colonne générée `search` de `items` : un `TSVECTOR` anglais recalculé à chaque écriture à partir de `title`, `description` et `author`. L'API interroge ce vecteur avec `plainto_tsquery('english', :q)`.
+
+Index :
+
+- `items_search_gin` : index GIN sur `search`
+- `items_category_idx` : filtre par catégorie prédite
+- `items_published_date_idx` : filtre par date de publication
+- `entities_item_id_idx` : jointure des entités d'un item
+
+### Routes de l'API
+
+Les routes sont définies dans `api/main.py`. La documentation interactive est sur [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+| Méthode | Route | Paramètres | Réponse |
+| --- | --- | --- | --- |
+| `GET` | `/health` | aucun | `{"status": "ok"}` si PostgreSQL répond |
+| `GET` | `/items` | `q`, `category`, `type`, `source`, `min_price`, `max_price`, `date_from`, `date_to`, `sort` (défaut `scraped_at`), `limit` (défaut 50, 1–500), `offset` (défaut 0) | `{"total": n, "items": [...]}` ; tri décroissant, valeurs nulles en dernier |
+| `GET` | `/items/{item_id}` | `item_id` dans le chemin | l'item et sa liste `entities` triée par score ; 404 si l'id est inconnu |
+| `GET` | `/sources` | aucun | sites du catalogue, chacun avec ses pages (`key`, `label`, `url`, `type`, `technique`) |
+| `GET` | `/categories` | aucun | liste `{category, count}`, du plus fréquent au moins fréquent |
+| `GET` | `/stats` | aucun | `totals`, `by_category`, `by_type`, `by_source`, `top_entities` (15), `last_runs` (5) |
+| `POST` | `/run-pipeline` | `skip_scrape` (défaut `false`), `sources` (clés répétables), `url` | 202 `{"status": "accepted", "skip_scrape", "sources", "url"}` ; le pipeline tourne en arrière-plan |
+
+`GET /items` ne renvoie pas la colonne interne `search`. `GET /items/{item_id}` ajoute `entities`.
+
+### Protections
+
+- `sort` n'accepte que `scraped_at`, `price`, `rating`, `title`, `category_score` ou `published_date`. Toute autre valeur, y compris une tentative d'injection SQL (`id;drop`), est rejetée avec le statut **422**. Seule une valeur déjà validée est insérée dans `ORDER BY`. Les filtres (`q`, `category`, `type`, etc.) passent uniquement par des paramètres nommés.
+- `limit` hors de 1–500, `offset` négatif, ou une date illisible donnent aussi **422**.
+- `POST /run-pipeline` refuse avec **422** une clé de source absente du catalogue, une adresse refusée par `check_url` (réseau privé, local, lien-local ou réservé), ou l'envoi simultané de `sources` et `url`.
+
+### Intégration continue
+
+Le workflow [`.github/workflows/tests.yml`](.github/workflows/tests.yml) s'exécute à chaque `push` et `pull_request`. Sur `ubuntu-latest`, GitHub Actions démarre un service PostgreSQL 16 (`scraper` / `scraping`), installe Python 3.11, PyTorch CPU puis `requirements.txt`, crée les tables avec `db/init.sql`, et lance `pytest -q -m "not slow"` avec `DATABASE_URL` pointant vers ce service. Les tests marqués `slow` (modèles Hugging Face) restent hors CI. Le badge en tête de ce README indique le dernier résultat.
+
+### Dashboard
+
+Le dashboard Streamlit (`dashboard/app.py`) lit uniquement l'API (`API_URL`). Quatre pages : Observatoire, Explorer, Intelligence et Pipeline.
+
+![Observatoire : étapes du pipeline, totaux par type, répartition par source et dernier lancement](docs/figures/dashboard_1.png)
+
+Légende : page Observatoire. Les cartes et les donuts viennent de `GET /stats` ; le dernier lancement affiche le statut, la date et le nombre d'items.
+
+![Explorer : recherche plein texte, filtres, tableau et fiche brut vers structuré](docs/figures/dashboard_2.png)
+
+Légende : page Explorer. La barre interroge `GET /items?q=...` ; le tableau et la fiche RAW / STRUCTURED montrent le texte collecté puis la catégorie, le score et les entités.
+
+![Intelligence : modèles, comparaison des classifieurs, catégories prédites, confiance et entités fréquentes](docs/figures/dashboard_3.png)
+
+Légende : page Intelligence. Les fiches rappellent DistilBERT, le zero-shot et BERT-NER ; les graphiques agrègent les catégories, les scores de confiance et les 15 entités les plus fréquentes.
 
 ## Limites et perspectives
 
