@@ -9,7 +9,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from nlp.labels import FALLBACK_BOOK_GENRES, QUOTE_THEMES
+from nlp.labels import FALLBACK_BOOK_GENRES, PRODUCT_USES, QUOTE_THEMES
 
 load_dotenv()
 
@@ -106,20 +106,25 @@ def text_of(record):
 
 
 def classify(record):
-    """Prédit (label, score) pour un livre ou une citation."""
+    """Prédit (label, score) pour un livre, une citation ou un produit."""
     texte = text_of(record)
+    type_record = record.get("type")
 
     # Le modèle fine-tuné sert uniquement aux livres, s'il est déjà entraîné.
-    if record.get("type") == "book":
+    if type_record == "book":
         classifieur = book_classifier()
         if classifieur is not None:
             resultat = classifieur(texte, truncation=True, max_length=256)[0]
             return resultat["label"], float(resultat["score"])
         labels = FALLBACK_BOOK_GENRES
-    else:
+    elif type_record == "quote":
         labels = QUOTE_THEMES
+    elif type_record == "product":
+        labels = PRODUCT_USES
+    else:
+        raise ValueError(f"Type d'enregistrement inconnu : {type_record}")
 
-    # Repli zero-shot : le texte est limité à 1000 caractères.
+    # Zero-shot : le texte est limité à 1000 caractères.
     resultat = zero_shot()(texte[:1000], candidate_labels=labels)
     return resultat["labels"][0], float(resultat["scores"][0])
 
@@ -130,6 +135,7 @@ def enrich(record):
     label, score = classify(record)
     copie["category"] = label
     copie["category_score"] = score
+    # La NER s'applique aux livres, citations et produits.
     copie["entities"] = extract_entities(copie.get("description") or "")
     return copie
 
