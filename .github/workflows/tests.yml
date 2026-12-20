@@ -1,0 +1,53 @@
+# Intégration continue : tests rapides contre PostgreSQL 16.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: scraper
+          POSTGRES_PASSWORD: scraper
+          POSTGRES_DB: scraping
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scraper -d scraping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      # Torch CPU d'abord, pour éviter la roue CUDA trop lourde.
+      - name: Installer les dépendances
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      # psql n'est pas préinstallé sur le runner Ubuntu.
+      - name: Installer le client PostgreSQL
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Créer les tables
+        env:
+          PGPASSWORD: scraper
+        run: psql -h localhost -U scraper -d scraping -f db/init.sql
+
+      - name: Lancer les tests
+        env:
+          DATABASE_URL: postgresql+psycopg2://scraper:scraper@localhost:5432/scraping
+        run: pytest -q -m "not slow"

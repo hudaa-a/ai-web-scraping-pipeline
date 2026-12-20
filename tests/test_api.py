@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
 
 from api.db import engine
 from api.main import app
@@ -23,7 +22,9 @@ def _db_disponible():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return True
-    except OperationalError:
+    except Exception:
+        # Toute erreur de connexion (y compris UnicodeDecodeError sous Windows) :
+        # les tests API sont alors ignorés proprement.
         return False
 
 
