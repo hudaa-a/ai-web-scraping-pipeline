@@ -1,0 +1,12 @@
+# Thème sombre du tableau de bord Streamlit
+[theme]
+base = "dark"
+primaryColor = "#72DDF4"
+backgroundColor = "#080D17"
+secondaryBackgroundColor = "#101C2C"
+textColor = "#F1F5FC"
+font = "sans serif"
+
+# Lance Streamlit sans ouvrir le navigateur automatiquement
+[server]
+headless = true
