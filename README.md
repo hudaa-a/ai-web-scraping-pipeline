@@ -66,6 +66,16 @@ Lien : à venir
 | Dashboard avec recherche | `dashboard/app.py`, `dashboard/views/explorer.py` |
 | Pipeline automatisé | `pipeline.py`, `POST /run-pipeline`, `dashboard/views/pipeline_view.py` |
 
+## 3. Répartition des rôles et responsabilités
+
+| Membre | Rôle | Tâches réalisées | Fichiers principaux |
+| --- | --- | --- | --- |
+| Sabrine (Ishy) | Collecte et nettoyage | Spider Scrapy des livres, Playwright des citations JavaScript, catalogue de 14 sources sur 3 sites, scrapers Requests et Beautiful Soup, adresse libre avec trafilatura, `robots.txt` et protection SSRF, nettoyage Pandas et contrat JSON, tests de collecte, page Observatoire, structure et installation du README. | `scraper/books_spider.py`, `scraper/quotes_playwright.py`, `scraper/sources.py`, `scraper/quotes_static.py`, `scraper/products_static.py`, `scraper/generic.py`, `scraper/run.py`, `scraper/clean.py`, `tests/test_books_spider.py`, `tests/test_clean.py`, `tests/test_sources.py`, `tests/fixtures/book.html`, `tests/fixtures/quotes.html`, `tests/fixtures/products.html`, `dashboard/views/observatoire.py`, `pipeline.py`, `README.md` |
+| Rania | Intelligence artificielle | Fine-tuning de DistilBERT sur les genres et publication sur Hugging Face, zero-shot des citations, produits et articles, NER, évaluation comparée (notebook et jeu NER annoté), pages Explorer et Intelligence, sections IA et technologies du README. | `nlp/train_classifier.py`, `nlp/publish_model.py`, `nlp/enrich.py`, `nlp/labels.py`, `notebooks/evaluation.ipynb`, `tests/test_enrich.py`, `tests/test_nlp_enrich.py`, `tests/fixtures/ner_gold.json`, `docs/figures/model_comparison.png`, `docs/figures/confusion_matrix.png`, `docs/figures/ner_labels.png`, `dashboard/views/explorer.py`, `dashboard/views/intelligence.py`, `docs/contract.md`, `data/sample.json`, `README.md` |
+| Houda | Base, API, dashboard et CI | Schéma PostgreSQL et Docker, API FastAPI et historique des lancements, architecture et thème du dashboard TRACE, page Pipeline avec choix du site et de la page, statistiques par type, GitHub Actions, release. | `db/init.sql`, `docker-compose.yml`, `api/db.py`, `api/store.py`, `api/main.py`, `dashboard/app.py`, `dashboard/theme.py`, `dashboard/ui.py`, `dashboard/api_client.py`, `dashboard/views/pipeline_view.py`, `.github/workflows/tests.yml`, `tests/test_api.py`, `tests/test_store.py`, `docs/figures/dashboard_1.png`, `docs/figures/dashboard_2.png`, `docs/figures/dashboard_3.png`, `README.md` |
+
+Chaque membre a travaillé sur ses propres branches et a ouvert ses pull requests ; l'historique des commits sur GitHub montre la contribution de chacune.
+
 ## Architecture
 
 ```mermaid
@@ -177,14 +187,6 @@ requirements.txt         Dépendances Python
 .env.example             Variables d'environnement à copier vers .env
 pytest.ini               Configuration pytest et marqueur slow
 ```
-
-## Équipe
-
-| Membre | Rôle |
-| --- | --- |
-| Sabrine (Ishy) | Collecte et nettoyage |
-| Rania | Intelligence artificielle |
-| Houda | Base, API, dashboard et CI |
 
 ## Éthique et légalité
 
@@ -320,66 +322,57 @@ Le détail des métriques, des erreurs et des figures se trouve dans [notebooks/
 
 ## Base, API et dashboard
 
-PostgreSQL 16 tourne dans Docker (`docker-compose.yml`). Au premier démarrage, `db/init.sql` crée le schéma. `api/store.py` enregistre les items en upsert (`ON CONFLICT (id)`), remplace leurs entités, et journalise chaque exécution dans `pipeline_runs`.
+Le schéma est défini dans `db/init.sql` et exécuté au premier démarrage du conteneur PostgreSQL 16.
 
-### Schéma
+### Schéma PostgreSQL
 
-| Table | Rôle |
-| --- | --- |
-| `items` | Un enregistrement du contrat JSON, sans la liste d'entités. Clé `id`, `url` unique, `type` limité à `book`, `quote`, `product` ou `article`, `rating` entre 1 et 5. |
-| `entities` | Entités nommées d'un item (relation 1-N). `item_id` référence `items(id)` avec `ON DELETE CASCADE`. |
-| `pipeline_runs` | Journal des lancements : `started_at`, `finished_at`, `status` (`running` par défaut), `n_items`, `message`. |
+Table `items` : un enregistrement du contrat JSON, sans la liste d'entités. Colonnes principales : `id TEXT PRIMARY KEY`, `url TEXT UNIQUE NOT NULL`, `source TEXT`, `type TEXT` avec `CHECK (type IN ('book', 'quote', 'product', 'article'))`, `title TEXT`, `description TEXT`, `price NUMERIC(10, 2)`, `rating SMALLINT` entre 1 et 5, `in_stock BOOLEAN`, `author TEXT`, `site_category TEXT`, `tags TEXT[]`, `published_date DATE`, `scraped_at TIMESTAMPTZ NOT NULL`, `category TEXT`, `category_score REAL`. La colonne générée `search TSVECTOR` est recalculée à chaque écriture : `to_tsvector('english', coalesce(title, '') || ' ' || coalesce(description, '') || ' ' || coalesce(author, ''))`.
 
-La recherche plein texte s'appuie sur la colonne générée `search` de `items` : un `TSVECTOR` anglais recalculé à chaque écriture à partir de `title`, `description` et `author`. L'API interroge ce vecteur avec `plainto_tsquery('english', :q)`.
+Table `entities` : entités d'un item, relation 1-N. Colonnes : `id SERIAL PRIMARY KEY`, `item_id TEXT REFERENCES items (id) ON DELETE CASCADE`, `text TEXT`, `label TEXT`, `score REAL`.
 
-Index :
+Table `pipeline_runs` : journal des exécutions. Colonnes : `id SERIAL PRIMARY KEY`, `started_at TIMESTAMPTZ DEFAULT now()`, `finished_at TIMESTAMPTZ`, `status TEXT DEFAULT 'running'`, `n_items INTEGER`, `message TEXT`.
 
-- `items_search_gin` : index GIN sur `search`
-- `items_category_idx` : filtre par catégorie prédite
-- `items_published_date_idx` : filtre par date de publication
-- `entities_item_id_idx` : jointure des entités d'un item
+Index : `items_search_gin` (GIN sur `search`), `items_category_idx` sur `category`, `items_published_date_idx` sur `published_date`, `entities_item_id_idx` sur `item_id`.
 
 ### Routes de l'API
 
-Les routes sont définies dans `api/main.py`. La documentation interactive est sur [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+Les routes ci-dessous sont celles de `api/main.py`.
 
-| Méthode | Route | Paramètres | Réponse |
+| Méthode | Route | Paramètres | Rôle |
 | --- | --- | --- | --- |
-| `GET` | `/health` | aucun | `{"status": "ok"}` si PostgreSQL répond |
-| `GET` | `/items` | `q`, `category`, `type`, `source`, `min_price`, `max_price`, `date_from`, `date_to`, `sort` (défaut `scraped_at`), `limit` (défaut 50, 1–500), `offset` (défaut 0) | `{"total": n, "items": [...]}` ; tri décroissant, valeurs nulles en dernier |
-| `GET` | `/items/{item_id}` | `item_id` dans le chemin | l'item et sa liste `entities` triée par score ; 404 si l'id est inconnu |
-| `GET` | `/sources` | aucun | sites du catalogue, chacun avec ses pages (`key`, `label`, `url`, `type`, `technique`) |
-| `GET` | `/categories` | aucun | liste `{category, count}`, du plus fréquent au moins fréquent |
-| `GET` | `/stats` | aucun | `totals`, `by_category`, `by_type`, `by_source`, `top_entities` (15), `last_runs` (5) |
-| `POST` | `/run-pipeline` | `skip_scrape` (défaut `false`), `sources` (clés répétables), `url` | 202 `{"status": "accepted", "skip_scrape", "sources", "url"}` ; le pipeline tourne en arrière-plan |
-
-`GET /items` ne renvoie pas la colonne interne `search`. `GET /items/{item_id}` ajoute `entities`.
-
-### Protections
-
-- `sort` n'accepte que `scraped_at`, `price`, `rating`, `title`, `category_score` ou `published_date`. Toute autre valeur, y compris une tentative d'injection SQL (`id;drop`), est rejetée avec le statut **422**. Seule une valeur déjà validée est insérée dans `ORDER BY`. Les filtres (`q`, `category`, `type`, etc.) passent uniquement par des paramètres nommés.
-- `limit` hors de 1–500, `offset` négatif, ou une date illisible donnent aussi **422**.
-- `POST /run-pipeline` refuse avec **422** une clé de source absente du catalogue, une adresse refusée par `check_url` (réseau privé, local, lien-local ou réservé), ou l'envoi simultané de `sources` et `url`.
-
-### Intégration continue
-
-Le workflow [`.github/workflows/tests.yml`](.github/workflows/tests.yml) s'exécute à chaque `push` et `pull_request`. Sur `ubuntu-latest`, GitHub Actions démarre un service PostgreSQL 16 (`scraper` / `scraping`), installe Python 3.11, PyTorch CPU puis `requirements.txt`, crée les tables avec `db/init.sql`, et lance `pytest -q -m "not slow"` avec `DATABASE_URL` pointant vers ce service. Les tests marqués `slow` (modèles Hugging Face) restent hors CI. Le badge en tête de ce README indique le dernier résultat.
+| `GET` | `/health` | aucun | Vérifie que PostgreSQL répond et renvoie `{"status": "ok"}`. |
+| `GET` | `/items` | `q`, `category`, `type`, `source`, `min_price`, `max_price`, `date_from`, `date_to`, `sort`, `limit`, `offset` | Liste paginée des items, avec filtres et recherche plein texte. |
+| `GET` | `/items/{item_id}` | `item_id` | Renvoie un item et ses entités, ou 404 s'il n'existe pas. |
+| `GET` | `/sources` | aucun | Regroupe les pages scrapables par site, pour le dashboard. |
+| `GET` | `/categories` | aucun | Liste chaque catégorie avec son nombre d'items. |
+| `GET` | `/stats` | aucun | Agrège totaux, catégories, types, sources, entités fréquentes et derniers lancements. |
+| `POST` | `/run-pipeline` | `skip_scrape`, `sources`, `url` | Lance le pipeline en arrière-plan. Répond **202** quand le lancement démarre, et **422** pour une source inconnue ou une adresse refusée. |
 
 ### Dashboard
 
-Le dashboard Streamlit (`dashboard/app.py`) lit uniquement l'API (`API_URL`). Quatre pages : Observatoire, Explorer, Intelligence et Pipeline.
+Observatoire affiche les totaux, les étapes du pipeline, la répartition par source et par type, ainsi que le dernier lancement.
 
-![Observatoire : étapes du pipeline, totaux par type, répartition par source et dernier lancement](docs/figures/dashboard_1.png)
+Explorer permet de rechercher, filtrer et ouvrir un item, avec le texte collecté d'un côté et la sortie du modèle de l'autre.
 
-Légende : page Observatoire. Les cartes et les donuts viennent de `GET /stats` ; le dernier lancement affiche le statut, la date et le nombre d'items.
+Intelligence présente les modèles, la comparaison des classifieurs, les catégories prédites, la confiance et les entités les plus fréquentes.
 
-![Explorer : recherche plein texte, filtres, tableau et fiche brut vers structuré](docs/figures/dashboard_2.png)
+Pipeline lance une collecte (site, page ou adresse libre) et affiche l'historique des exécutions.
 
-Légende : page Explorer. La barre interroge `GET /items?q=...` ; le tableau et la fiche RAW / STRUCTURED montrent le texte collecté puis la catégorie, le score et les entités.
+![Observatoire](docs/figures/dashboard_1.png)
 
-![Intelligence : modèles, comparaison des classifieurs, catégories prédites, confiance et entités fréquentes](docs/figures/dashboard_3.png)
+Vue d'ensemble TRACE : pipeline, totaux et répartitions.
 
-Légende : page Intelligence. Les fiches rappellent DistilBERT, le zero-shot et BERT-NER ; les graphiques agrègent les catégories, les scores de confiance et les 15 entités les plus fréquentes.
+![Explorer](docs/figures/dashboard_2.png)
+
+Catalogue filtré sur les produits, avec la fiche du premier résultat.
+
+![Pipeline](docs/figures/dashboard_3.png)
+
+Control room : liste Site ouverte pour choisir une source.
+
+### Intégration continue
+
+`.github/workflows/tests.yml` lance pytest avec un service PostgreSQL à chaque `push` et `pull_request`. Le job `tests` tourne sur `ubuntu-latest`, démarre PostgreSQL 16 (`scraper` / `scraping`, port 5432, healthcheck `pg_isready`), récupère le dépôt, installe Python 3.11, PyTorch CPU puis `requirements.txt`, installe `postgresql-client`, crée les tables avec `db/init.sql`, et exécute `pytest -q -m "not slow"` avec `DATABASE_URL` vers ce service.
 
 ## Limites et perspectives
 
