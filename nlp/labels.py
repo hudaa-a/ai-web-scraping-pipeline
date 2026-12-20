@@ -1,4 +1,4 @@
-"""Listes de labels utilisées par la classification des livres, citations et produits."""
+"""Listes de labels utilisées par la classification des livres, citations, produits et articles."""
 
 # Thèmes candidats pour le zero-shot des citations.
 QUOTE_THEMES = [
@@ -37,4 +37,16 @@ PRODUCT_USES = [
     "student and budget",
     "multimedia and entertainment",
     "portable and lightweight",
+]
+
+# Sujets candidats pour le zero-shot des articles.
+ARTICLE_TOPICS = [
+    "technology",
+    "science",
+    "politics",
+    "business and economy",
+    "health",
+    "sports",
+    "culture and arts",
+    "education",
 ]

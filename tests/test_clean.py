@@ -59,3 +59,31 @@ def test_clean_dedoublonne_et_respecte_le_contrat():
     assert isinstance(item["id"], str)
     assert len(item["id"]) == 16
     assert item["entities"] == []
+
+
+def test_clean_accepte_un_produit_sans_stock():
+    """Un produit garde type product, un prix en dollars, et in_stock à None."""
+    brut = {
+        "url": "https://webscraper.io/test-sites/e-commerce/allinone/product/60",
+        "source": "webscraper.io",
+        "type": "product",
+        "title": "Asus VivoBook X441NA-GA190",
+        "description": "Asus VivoBook X441NA-GA190 Chocolate Black, 14 pouces.",
+        "price_raw": "$295.99",
+        "rating_raw": 3,
+        "availability_raw": None,
+        "author": None,
+        "site_category": "laptops",
+        "tags": ["14 reviews"],
+        "published_date": None,
+        "scraped_at": "2026-12-20T12:00:00+00:00",
+    }
+
+    resultats = clean([brut])
+    assert len(resultats) == 1
+    item = resultats[0]
+    assert item["type"] == "product"
+    assert item["price"] == 295.99
+    assert item["rating"] == 3
+    assert item["in_stock"] is None
+

@@ -49,6 +49,9 @@ def charger_sample():
     # Le premier enregistrement reçoit une catégorie et l'entité London.
     records[0]["category"] = "Fiction"
     records[0]["entities"] = [{"text": "London", "label": "LOC", "score": 0.99}]
+    # Dates distinctes pour tester le filtre date_from.
+    records[0]["published_date"] = "2024-06-15"
+    records[1]["published_date"] = "2019-01-01"
     save_records(records)
 
     yield
@@ -117,3 +120,62 @@ def test_stats_au_moins_20_items():
     assert reponse.status_code == 200
     data = reponse.json()
     assert data["totals"]["n_items"] >= 20
+
+
+def test_stats_by_type():
+    reponse = client.get("/stats")
+    assert reponse.status_code == 200
+    by_type = reponse.json()["by_type"]
+    assert by_type
+    types = {ligne["type"] for ligne in by_type}
+    assert "book" in types
+    assert "quote" in types
+    for ligne in by_type:
+        assert {"type", "count", "avg_price"} <= set(ligne)
+        assert ligne["count"] >= 1
+        if ligne["type"] in ("quote", "article"):
+            assert ligne["avg_price"] is None
+
+
+def test_sources_trois_sites_quatorze_pages():
+    reponse = client.get("/sources")
+    assert reponse.status_code == 200
+    data = reponse.json()
+    assert len(data) == 3
+    assert sum(len(site["pages"]) for site in data) == 14
+    page = data[0]["pages"][0]
+    assert {"key", "label", "url", "type", "technique"} <= set(page)
+
+
+def test_run_pipeline_source_inconnue_422():
+    reponse = client.post("/run-pipeline", params={"sources": "inconnu"})
+    assert reponse.status_code == 422
+    detail = reponse.json()["detail"]
+    assert "inconnu" in detail
+    assert "books_all" in detail
+
+
+def test_run_pipeline_url_locale_422():
+    reponse = client.post("/run-pipeline", params={"url": "http://localhost:8000"})
+    assert reponse.status_code == 422
+    assert reponse.json()["detail"]
+
+
+def test_run_pipeline_sources_et_url_422():
+    reponse = client.post(
+        "/run-pipeline",
+        params={"sources": "books_all", "url": "https://example.com"},
+    )
+    assert reponse.status_code == 422
+
+
+def test_date_from_filtre_les_items():
+    reponse = client.get("/items", params={"date_from": "2024-01-01", "limit": 500})
+    assert reponse.status_code == 200
+    items = reponse.json()["items"]
+    ids = [item["id"] for item in items]
+    assert "sample-book-00" in ids
+    assert "sample-book-01" not in ids
+    for item in items:
+        assert item["published_date"] is not None
+        assert item["published_date"] >= "2024-01-01"

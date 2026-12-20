@@ -13,9 +13,58 @@ DOSSIER_DASHBOARD = Path(__file__).resolve().parents[1]
 if str(DOSSIER_DASHBOARD) not in sys.path:
     sys.path.insert(0, str(DOSSIER_DASHBOARD))
 
-from api_client import get
-from theme import AMBER, CYAN
-from ui import empty_state, glow_line, kpi_card, pipeline_flow, section_label
+from api_client import get, get_all_items
+from theme import AMBER, CORAL, CYAN, MUTED, VIOLET
+from ui import glow_line, kpi_card, pipeline_flow, section_label
+
+# Cartes KPI de même hauteur, sous-titres sur une seule ligne
+CSS_KPI = """
+<style>
+.kpi-observatoire {
+    height: 100%;
+    min-height: 148px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+}
+.kpi-observatoire .kpi-value {
+    white-space: nowrap;
+    font-size: clamp(22px, 2.2vw, 38px);
+}
+.kpi-observatoire .kpi-sous-titre {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+.kpi-observatoire .kpi-bar {
+    margin-top: auto;
+}
+div[data-testid="stHorizontalBlock"]:has(.kpi-observatoire) > div[data-testid="column"],
+div[data-testid="stHorizontalBlock"]:has(.kpi-observatoire) [data-testid="stVerticalBlock"] {
+    height: 100%;
+}
+</style>
+"""
+
+LIBELLES_TYPES = {
+    "book": "Livres",
+    "quote": "Citations",
+    "product": "Produits",
+    "article": "Articles",
+}
+
+
+def etat_vide(titre, texte):
+    """Carte TRACE pour des données absentes, sans icône."""
+    return (
+        '<div class="glass" style="text-align:center">'
+        f'<div class="label-tech">{html.escape(str(titre))}</div>'
+        f'<p style="color:{MUTED};margin:8px 0 0 0">{html.escape(str(texte))}</p>'
+        "</div>"
+    )
 
 
 def charger_stats():
@@ -48,12 +97,43 @@ def _etat(chiffre, en_cours):
     return "done"
 
 
+def _somme_by_type(by_type):
+    """Additionne les counts de by_type, liste ou dictionnaire."""
+    if isinstance(by_type, dict):
+        total = 0
+        for valeur in by_type.values():
+            if isinstance(valeur, dict):
+                total += int(valeur.get("count") or 0)
+            else:
+                total += int(valeur or 0)
+        return total
+    return _somme(by_type)
+
+
+def _n_classes(stats):
+    """Compte les items classés : by_category, sinon by_type, sinon get_all_items."""
+    by_category = stats.get("by_category") or []
+    if by_category:
+        return _somme(by_category)
+
+    by_type = stats.get("by_type")
+    if by_type:
+        return _somme_by_type(by_type)
+
+    try:
+        items = get_all_items()
+    except Exception:
+        return 0
+    return sum(1 for item in items if item.get("category") not in (None, ""))
+
+
 def etapes_pipeline(stats):
-    """Construit les 5 étapes COLLECT → EXPLORE avec les vrais chiffres."""
+    """Construit les 5 étapes COLLECT vers EXPLORE avec les vrais chiffres."""
     totaux = stats.get("totals") or {}
     n_items = int(totaux.get("n_items") or 0)
     n_collecte = _somme(stats.get("by_source"))
-    n_classes = _somme(stats.get("by_category"))
+    n_classes = _n_classes(stats)
+    n_sources = len(stats.get("by_source") or [])
     en_cours = _pipeline_en_cours(stats)
 
     return [
@@ -61,7 +141,7 @@ def etapes_pipeline(stats):
             "nom": "COLLECT",
             "etat": _etat(n_collecte, en_cours),
             "chiffre": n_collecte,
-            "phrase": "2 sources web",
+            "phrase": f"{n_sources} sources web",
         },
         {
             "nom": "CLEAN",
@@ -100,25 +180,90 @@ def afficher_hero():
     )
 
 
-def afficher_kpis(stats):
-    """Quatre cartes : items, livres, citations, prix moyen."""
-    totaux = stats.get("totals") or {}
-    prix = totaux.get("avg_price")
-    prix_txt = "—" if prix is None else f"{float(prix):.2f} £"
+def _prix_depuis_by_type(by_type, type_cherche):
+    """Lit le prix moyen d'un type dans by_type, liste ou dictionnaire."""
+    if isinstance(by_type, dict):
+        bloc = by_type.get(type_cherche) or {}
+        if isinstance(bloc, dict):
+            return bloc.get("avg_price")
+        return None
+    for ligne in by_type or []:
+        if (ligne.get("type") or "") == type_cherche:
+            return ligne.get("avg_price")
+    return None
 
-    colonnes = st.columns(4)
+
+def _texte_prix(valeur, symbole):
+    """Formate un prix moyen, ou un tiret s'il est absent."""
+    if valeur is None:
+        return "—"
+    return f"{symbole}{float(valeur):.2f}"
+
+
+def _carte_kpi(label, valeur, sous_titre, couleur):
+    """Carte KPI TRACE, avec sous-titre sur une seule ligne."""
+    carte = kpi_card(label, valeur, sous_titre, couleur)
+    carte = carte.replace('<div class="glass">', '<div class="glass kpi-observatoire">', 1)
+    # Le sous-titre est le second label-tech de la carte.
+    premier = carte.find('<div class="label-tech">')
+    second = carte.find('<div class="label-tech">', premier + 1)
+    if second >= 0:
+        carte = (
+            carte[:second]
+            + '<div class="label-tech kpi-sous-titre" title="'
+            + html.escape(str(sous_titre))
+            + '">'
+            + carte[second + len('<div class="label-tech">') :]
+        )
+    return carte
+
+
+def afficher_kpis(stats):
+    """Cinq cartes : items, livres, citations, produits, articles."""
+    totaux = stats.get("totals") or {}
+
+    st.markdown(CSS_KPI, unsafe_allow_html=True)
+    colonnes = st.columns(5)
     cartes = [
-        ("Items", totaux.get("n_items") or 0, "catalogue", CYAN),
+        ("Items", totaux.get("n_items") or 0, "catalogue complet", CYAN),
         ("Livres", totaux.get("n_books") or 0, "books.toscrape.com", CYAN),
-        ("Citations", totaux.get("n_quotes") or 0, "quotes.toscrape.com", CYAN),
-        ("Prix moyen", prix_txt, "livres uniquement", AMBER),
+        ("Citations", totaux.get("n_quotes") or 0, "quotes.toscrape.com", VIOLET),
+        ("Produits", totaux.get("n_products") or 0, "webscraper.io", AMBER),
+        ("Articles", totaux.get("n_articles") or 0, "adresse libre", CORAL),
     ]
     for colonne, (label, valeur, sous_titre, couleur) in zip(colonnes, cartes):
         with colonne:
             st.markdown(
-                kpi_card(label, valeur, sous_titre, couleur),
+                _carte_kpi(label, valeur, sous_titre, couleur),
                 unsafe_allow_html=True,
             )
+
+    # Prix séparés par devise, seulement si /stats expose by_type
+    by_type = stats.get("by_type")
+    if by_type:
+        prix_livres = _texte_prix(_prix_depuis_by_type(by_type, "book"), "£")
+        prix_produits = _texte_prix(_prix_depuis_by_type(by_type, "product"), "$")
+        st.markdown(
+            f'<p class="label-tech" style="margin-top:12px">'
+            f"Prix moyen livres {html.escape(prix_livres)} · produits {html.escape(prix_produits)}"
+            f"</p>",
+            unsafe_allow_html=True,
+        )
+
+
+def _donut(lignes, noms, valeurs, couleurs=None):
+    """Donut Plotly commun aux sources et aux types."""
+    fig = px.pie(
+        pd.DataFrame(lignes),
+        names=noms,
+        values=valeurs,
+        hole=0.62,
+        color=noms if couleurs else None,
+        color_discrete_map=couleurs,
+        color_discrete_sequence=[CYAN, VIOLET, AMBER, CORAL],
+    )
+    fig.update_layout(template="trace", showlegend=True, margin=dict(l=8, r=8, t=8, b=8))
+    st.plotly_chart(fig, width="stretch")
 
 
 def carte_sources(stats):
@@ -130,19 +275,58 @@ def carte_sources(stats):
     lignes = stats.get("by_source") or []
     if not lignes:
         st.markdown(
-            empty_state("Sources", "Aucune source n'est encore disponible."),
+            etat_vide("Sources", "Aucune source n'est encore disponible."),
             unsafe_allow_html=True,
         )
         return
+    _donut(lignes, "source", "count")
 
-    fig = px.pie(
-        pd.DataFrame(lignes),
-        names="source",
-        values="count",
-        hole=0.62,
+
+def _lignes_types(stats):
+    """Construit la répartition par type depuis by_type, sinon depuis totals."""
+    by_type = stats.get("by_type")
+    if isinstance(by_type, list) and by_type:
+        lignes = []
+        for ligne in by_type:
+            type_item = ligne.get("type")
+            if type_item in LIBELLES_TYPES:
+                lignes.append(
+                    {
+                        "type": LIBELLES_TYPES[type_item],
+                        "count": int(ligne.get("count") or 0),
+                    }
+                )
+        return lignes
+
+    totaux = stats.get("totals") or {}
+    return [
+        {"type": "Livres", "count": int(totaux.get("n_books") or 0)},
+        {"type": "Citations", "count": int(totaux.get("n_quotes") or 0)},
+        {"type": "Produits", "count": int(totaux.get("n_products") or 0)},
+        {"type": "Articles", "count": int(totaux.get("n_articles") or 0)},
+    ]
+
+
+def carte_types(stats):
+    """Donut de la répartition des items par type de contenu."""
+    st.markdown(
+        f'<div class="glass">{section_label("Répartition par type")}</div>',
+        unsafe_allow_html=True,
     )
-    fig.update_layout(template="trace", showlegend=True, margin=dict(l=8, r=8, t=8, b=8))
-    st.plotly_chart(fig, width="stretch")
+    lignes = [ligne for ligne in _lignes_types(stats) if ligne["count"] > 0]
+    if not lignes:
+        st.markdown(
+            etat_vide("Répartition par type", "Aucun type n'est encore disponible."),
+            unsafe_allow_html=True,
+        )
+        return
+    couleurs = {
+        "Livres": CYAN,
+        "Citations": VIOLET,
+        "Produits": AMBER,
+        "Articles": CORAL,
+    }
+    _donut(lignes, "type", "count", couleurs)
 
 
 def carte_dernier_run(stats):
@@ -154,7 +338,7 @@ def carte_dernier_run(stats):
     runs = stats.get("last_runs") or []
     if not runs:
         st.markdown(
-            empty_state(
+            etat_vide(
                 "Dernier lancement",
                 "Aucun lancement de pipeline n'a encore été enregistré.",
             ),
@@ -179,11 +363,11 @@ def carte_dernier_run(stats):
 
 
 def main():
-    """Assemble le hero, le pipeline, les KPI et les deux cartes du bas."""
+    """Assemble le hero, le pipeline, les KPI et les cartes du bas."""
     stats = charger_stats()
     if not stats:
         st.markdown(
-            empty_state("Observatoire", "Les statistiques sont indisponibles."),
+            etat_vide("Observatoire", "Les statistiques sont indisponibles."),
             unsafe_allow_html=True,
         )
         return
@@ -195,11 +379,14 @@ def main():
     afficher_kpis(stats)
     st.markdown(glow_line(), unsafe_allow_html=True)
 
-    col_sources, col_run = st.columns(2)
+    col_sources, col_types = st.columns(2)
     with col_sources:
         carte_sources(stats)
-    with col_run:
-        carte_dernier_run(stats)
+    with col_types:
+        carte_types(stats)
+
+    st.markdown(glow_line(), unsafe_allow_html=True)
+    carte_dernier_run(stats)
 
 
 main()
