@@ -1,4 +1,4 @@
-"""Enrichit les enregistrements avec une catégorie prédite par un modèle Hugging Face."""
+"""Enrichit les enregistrements avec une catégorie et des entités nommées."""
 
 import copy
 import json
@@ -16,6 +16,9 @@ load_dotenv()
 # Chemin local du classifieur de livres, ou identifiant Hugging Face.
 BOOK_MODEL = os.getenv("BOOK_MODEL", "models/book-classifier")
 ZERO_SHOT_MODEL = "valhalla/distilbart-mnli-12-3"
+NER_MODEL = "dslim/bert-base-NER"
+NER_CHUNK_SIZE = 1500
+NER_MIN_SCORE = 0.80
 
 
 def _chemin_local_absent(modele):
@@ -45,6 +48,56 @@ def zero_shot():
     return pipeline("zero-shot-classification", model=ZERO_SHOT_MODEL)
 
 
+@lru_cache(maxsize=1)
+def ner():
+    """Charge le pipeline NER une seule fois."""
+    from transformers import pipeline
+
+    return pipeline("ner", model=NER_MODEL, aggregation_strategy="simple")
+
+
+def clean_entities(raw):
+    """Garde les entités fiables, nettoie les sous-mots et dédoublonne."""
+    propres = []
+    vus = set()
+    for entite in raw:
+        score = float(entite.get("score", 0))
+        if score < NER_MIN_SCORE:
+            continue
+
+        # Recolle les sous-mots BERT du type " ##".
+        texte = (entite.get("word") or "").replace(" ##", "").strip()
+        if len(texte) < 2:
+            continue
+
+        label = entite.get("entity_group")
+        cle = (texte.lower(), label)
+        if cle in vus:
+            continue
+        vus.add(cle)
+        propres.append(
+            {
+                "text": texte,
+                "label": label,
+                "score": round(score, 3),
+            }
+        )
+    return propres
+
+
+def extract_entities(text):
+    """Extrait les entités d'un texte, découpé en morceaux de 1500 caractères."""
+    if not text:
+        return []
+
+    # BERT lit au maximum 512 tokens : on découpe le texte avant la NER.
+    bruts = []
+    for debut in range(0, len(text), NER_CHUNK_SIZE):
+        morceau = text[debut : debut + NER_CHUNK_SIZE]
+        bruts.extend(ner()(morceau))
+    return clean_entities(bruts)
+
+
 def text_of(record):
     """Construit le texte à classer : titre, puis description."""
     titre = record.get("title") or ""
@@ -72,13 +125,12 @@ def classify(record):
 
 
 def enrich(record):
-    """Renvoie une copie du record avec category et category_score remplis."""
+    """Renvoie une copie du record avec category, category_score et entities remplis."""
     copie = copy.deepcopy(record)
     label, score = classify(record)
     copie["category"] = label
     copie["category_score"] = score
-    # Les entités nommées seront ajoutées dans une étape suivante.
-    copie["entities"] = []
+    copie["entities"] = extract_entities(copie.get("description") or "")
     return copie
 
 
