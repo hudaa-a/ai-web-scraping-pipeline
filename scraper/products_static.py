@@ -7,17 +7,45 @@ from urllib.robotparser import RobotFileParser
 import requests
 from bs4 import BeautifulSoup
 
-USER_AGENT = "ai-web-scraping-pipeline (projet etudiant)"
+USER_AGENT = (
+    "ai-web-scraping-pipeline/1.0 "
+    "(projet etudiant; https://github.com/hudaa-a/ai-web-scraping-pipeline)"
+)
 TIMEOUT = 15
 SOURCE = "webscraper.io"
 
 
 def _verifier_robots(url):
-    """Lit robots.txt et lève PermissionError si l'URL est interdite."""
+    """Lit robots.txt avec le User-Agent du projet et refuse si l'URL est interdite."""
     parties = urlparse(url)
+    url_robots = f"{parties.scheme}://{parties.netloc}/robots.txt"
+    try:
+        reponse = requests.get(
+            url_robots,
+            headers={"User-Agent": USER_AGENT},
+            timeout=10,
+        )
+    except requests.RequestException as erreur:
+        raise PermissionError(
+            f"Impossible de lire robots.txt pour {url}"
+        ) from erreur
+
     parser = RobotFileParser()
-    parser.set_url(f"{parties.scheme}://{parties.netloc}/robots.txt")
-    parser.read()
+    parser.set_url(url_robots)
+    if reponse.status_code == 200:
+        parser.parse(reponse.text.splitlines())
+    elif reponse.status_code in (404, 410):
+        # Pas de robots.txt : tout est autorisé
+        parser.allow_all = True
+    elif reponse.status_code in (401, 403):
+        raise PermissionError(
+            f"robots.txt inaccessible ({reponse.status_code}) pour {url}"
+        )
+    else:
+        raise PermissionError(
+            f"Lecture de robots.txt impossible ({reponse.status_code}) pour {url}"
+        )
+
     if not parser.can_fetch(USER_AGENT, url):
         raise PermissionError(f"robots.txt interdit le scraping de {url}")
 

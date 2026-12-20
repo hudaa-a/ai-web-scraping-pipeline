@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from scraper.clean import clean
-from scraper.generic import check_url
+from scraper.generic import _verifier_robots, check_url
 from scraper.products_static import parse_html as parse_products
 from scraper.quotes_static import parse_html as parse_quotes
 from scraper.sources import SOURCES, get_source
@@ -100,3 +100,21 @@ def test_check_url_refuse_les_adresses_privees():
         with pytest.raises(ValueError):
             check_url(adresse)
     check_url("https://example.com")
+
+
+def test_robots_autorise_wiki_et_interdit_w(monkeypatch):
+    """Un robots.txt Disallow: /w/ laisse /wiki/ ouvert et bloque /w/index.php."""
+
+    class ReponseRobots:
+        status_code = 200
+        text = "User-agent: *\nDisallow: /w/"
+
+    def faux_get(url, headers=None, timeout=None):
+        assert url.endswith("/robots.txt")
+        return ReponseRobots()
+
+    monkeypatch.setattr("scraper.generic.requests.get", faux_get)
+
+    _verifier_robots("https://fr.wikipedia.org/wiki/Page")
+    with pytest.raises(PermissionError, match="interdit"):
+        _verifier_robots("https://fr.wikipedia.org/w/index.php")
