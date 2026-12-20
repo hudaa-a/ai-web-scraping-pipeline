@@ -1,4 +1,4 @@
-"""Nettoyage des enregistrements bruts des livres et des citations."""
+"""Nettoyage des enregistrements bruts des livres, citations, produits et articles."""
 
 import hashlib
 import re
@@ -208,7 +208,9 @@ def clean(records):
         axis=1,
     )
     df["in_stock"] = df.apply(
-        lambda row: parse_stock(
+        lambda row: None
+        if row["type"] in ("product", "article")
+        else parse_stock(
             row["availability_raw"]
             if not _est_vide(row["availability_raw"])
             else row["in_stock"]

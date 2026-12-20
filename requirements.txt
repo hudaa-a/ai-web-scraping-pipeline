@@ -20,3 +20,4 @@ streamlit
 plotly
 pytest
 huggingface_hub
+trafilatura
