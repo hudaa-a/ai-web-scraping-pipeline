@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from nlp.enrich import classify, clean_entities, enrich
 from nlp.labels import PRODUCT_USES
 
@@ -23,6 +25,7 @@ def test_clean_entities_garde_seulement_london():
     assert resultat[0]["label"] == "LOC"
 
 
+@pytest.mark.slow
 def test_enrich_premier_enregistrement_sample():
     """Le premier livre d'exemple reçoit une catégorie, un score et au moins un lieu."""
     records = json.loads(Path("data/sample.json").read_text(encoding="utf-8"))
