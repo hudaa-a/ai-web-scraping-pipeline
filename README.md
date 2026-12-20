@@ -172,7 +172,51 @@ Le mode adresse libre (`--url`, `scraper/generic.py`) collecte une page publique
 
 ## Intelligence artificielle
 
-À compléter
+L'enrichissement (`nlp/enrich.py`) classe chaque enregistrement et extrait des entités nommées. Quatre tâches de classification sont prévues, plus la NER.
+
+| Tâche | Type | Approche | Labels |
+| --- | --- | --- | --- |
+| Genre des livres | `book` | DistilBERT fine-tuné, publié sur Hugging Face : [rania-kett/book-genre-distilbert](https://huggingface.co/rania-kett/book-genre-distilbert) | Childrens, Fantasy, Fiction, Food and Drink, Historical Fiction, Mystery, Nonfiction, Romance, Sequential Art, Young Adult |
+| Thème des citations | `quote` | Zero-shot `valhalla/distilbart-mnli-12-3` | love, inspirational, life, humor, books, friendship, truth |
+| Usage des produits | `product` | Zero-shot `valhalla/distilbart-mnli-12-3` | gaming, business and office, student and budget, multimedia and entertainment, portable and lightweight |
+| Sujet des articles | `article` | Zero-shot `valhalla/distilbart-mnli-12-3` | technology, science, politics, business and economy, health, sports, culture and arts, education |
+
+Le classifieur de livres part de `distilbert-base-uncased`. Il est entraîné sur 504 livres dont le genre du site est assez fréquent (au moins 25 exemples), avec un split 80/20 et la graine 42. `BOOK_MODEL` dans `.env` pointe vers le modèle publié. Si le dossier local `models/` est absent, le pipeline classe les livres en zero-shot avec les genres de repli de `nlp/labels.py`.
+
+La NER utilise [dslim/bert-base-NER](https://huggingface.co/dslim/bert-base-NER). Le texte est découpé en morceaux de 1 500 caractères. Les entités dont le score est inférieur à 0,80 sont écartées, et au plus 30 entités sont conservées. Les labels sont PER, LOC, ORG et MISC.
+
+### Comparaison des modèles
+
+Sur le même jeu de test de 101 livres, le notebook compare trois approches :
+
+| Approche | Accuracy | F1 macro |
+| --- | --- | --- |
+| Classe majoritaire | 0.217822 | 0.035772 |
+| Zero-shot distilbart-mnli | 0.326733 | 0.236042 |
+| DistilBERT fine-tuné | 0.673267 | 0.570645 |
+
+![Comparaison des approches de classification](docs/figures/model_comparison.png)
+
+![Matrice de confusion DistilBERT fine-tuné](docs/figures/confusion_matrix.png)
+
+Le zero-shot des citations, évalué sur 40 citations dont le premier tag appartient aux thèmes candidats, atteint une accuracy de 0,350.
+
+### NER sur le jeu annoté
+
+Le jeu `tests/fixtures/ner_gold.json` contient 3 textes et 13 entités. Une prédiction est juste si le texte (en minuscules) et le label correspondent.
+
+| Label | Précision | Rappel | F1 | Support |
+| --- | --- | --- | --- | --- |
+| LOC | 1.0 | 1.0 | 1.0 | 6 |
+| ORG | 1.0 | 1.0 | 1.0 | 3 |
+| PER | 1.0 | 1.0 | 1.0 | 4 |
+| total | 1.0 | 1.0 | 1.0 | 13 |
+
+### Analyse
+
+Le DistilBERT fine-tuné atteint 0,673 d'accuracy et 0,571 de F1 macro, nettement au-dessus de la classe majoritaire (0,218 / 0,036) et du zero-shot (0,327 / 0,236) sur les 101 livres de test. Nonfiction (F1 0,96, 22 livres sur 22) et Food and Drink (F1 0,92, 6 livres sur 6) sont bien reconnus, tandis que Romance n'a qu'un rappel de 0,14 et est souvent prédit Young Adult. Fiction sert souvent de case par défaut pour des polars, et les frontières Childrens, Young Adult et Fantasy se mélangent lorsque les descriptions partagent le même vocabulaire.
+
+Le détail des métriques, des erreurs et des figures se trouve dans [notebooks/evaluation.ipynb](notebooks/evaluation.ipynb).
 
 ## Base, API et dashboard
 
