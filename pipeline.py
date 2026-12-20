@@ -48,7 +48,7 @@ def run(skip_scrape=False, limit=None, sources=None, url=None):
             encoding="utf-8",
         )
 
-        # Étape 3 (Huda)
+        # Étape 3 (Huda) : uniquement les enregistrements enrichis de ce lancement.
         print("3/3 Stockage dans PostgreSQL")
         nombre = save_records(enregistrements)
 

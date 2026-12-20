@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS items (
     id TEXT PRIMARY KEY,
     url TEXT UNIQUE NOT NULL,
     source TEXT,
-    type TEXT CHECK (type IN ('book', 'quote')),
+    type TEXT CHECK (type IN ('book', 'quote', 'product', 'article')),
     title TEXT,
     description TEXT,
     price NUMERIC(10, 2),
@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS items (
 
 CREATE INDEX IF NOT EXISTS items_search_gin ON items USING GIN (search);
 CREATE INDEX IF NOT EXISTS items_category_idx ON items (category);
+CREATE INDEX IF NOT EXISTS items_published_date_idx ON items (published_date);
 
 -- Les entités sont dans une table séparée : un item peut en avoir plusieurs
 -- (relation 1-N). Les stocker ici permet de les indexer et de les joindre

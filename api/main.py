@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from api.db import engine
+from scraper.generic import check_url
+from scraper.sources import list_sources
 
 app = FastAPI(title="AI Web Scraping API")
 
@@ -66,9 +68,11 @@ def list_items(
     source: str | None = None,
     min_price: float | None = None,
     max_price: float | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     sort: str = Query(
         "scraped_at",
-        pattern="^(scraped_at|price|rating|title|category_score)$",
+        pattern="^(scraped_at|price|rating|title|category_score|published_date)$",
     ),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
@@ -96,6 +100,12 @@ def list_items(
     if max_price is not None:
         conditions.append("price <= :max_price")
         params["max_price"] = max_price
+    if date_from is not None:
+        conditions.append("published_date >= :date_from")
+        params["date_from"] = date_from
+    if date_to is not None:
+        conditions.append("published_date <= :date_to")
+        params["date_to"] = date_to
 
     where = ""
     if conditions:
@@ -150,6 +160,28 @@ def get_item(item_id: str):
     return item
 
 
+@app.get("/sources")
+def list_available_sources():
+    """Regroupe les pages scrapables par site, pour le dashboard."""
+    groupes = {}
+    ordre = []
+    for source in list_sources():
+        site = source["site"]
+        if site not in groupes:
+            groupes[site] = []
+            ordre.append(site)
+        groupes[site].append(
+            {
+                "key": source["key"],
+                "label": source["label"],
+                "url": source["url"],
+                "type": source["type"],
+                "technique": source["technique"],
+            }
+        )
+    return [{"site": site, "pages": groupes[site]} for site in ordre]
+
+
 @app.get("/categories")
 def list_categories():
     """Liste chaque catégorie avec son nombre d'items, du plus grand au plus petit."""
@@ -179,6 +211,8 @@ def stats():
                     COUNT(*) AS n_items,
                     COUNT(*) FILTER (WHERE type = 'book') AS n_books,
                     COUNT(*) FILTER (WHERE type = 'quote') AS n_quotes,
+                    COUNT(*) FILTER (WHERE type = 'product') AS n_products,
+                    COUNT(*) FILTER (WHERE type = 'article') AS n_articles,
                     ROUND(AVG(price)::numeric, 2) AS avg_price
                 FROM items
                 """
@@ -244,15 +278,51 @@ def stats():
     }
 
 
-def _lancer_pipeline(skip_scrape):
+def _lancer_pipeline(skip_scrape, sources=None, url=None):
     """Importe pipeline.run au moment de l'exécution (modèles lourds, fichier pas encore là)."""
     from pipeline import run
 
-    run(skip_scrape=skip_scrape)
+    run(skip_scrape=skip_scrape, sources=sources, url=url)
 
 
 @app.post("/run-pipeline", status_code=202)
-def run_pipeline(background_tasks: BackgroundTasks, skip_scrape: bool = False):
+def run_pipeline(
+    background_tasks: BackgroundTasks,
+    skip_scrape: bool = False,
+    sources: list[str] | None = Query(None),
+    url: str | None = Query(None),
+):
     """Lance le pipeline en arrière-plan et répond tout de suite (202)."""
-    background_tasks.add_task(_lancer_pipeline, skip_scrape)
-    return {"status": "accepted", "skip_scrape": skip_scrape}
+    if sources and url:
+        raise HTTPException(
+            status_code=422,
+            detail="Indiquez soit sources, soit url, pas les deux.",
+        )
+
+    if sources:
+        cles_valides = [source["key"] for source in list_sources()]
+        inconnues = [cle for cle in sources if cle not in cles_valides]
+        if inconnues:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Sources inconnues : "
+                    + ", ".join(inconnues)
+                    + ". Clés valides : "
+                    + ", ".join(cles_valides)
+                ),
+            )
+
+    if url:
+        try:
+            check_url(url)
+        except ValueError as erreur:
+            raise HTTPException(status_code=422, detail=str(erreur)) from erreur
+
+    background_tasks.add_task(_lancer_pipeline, skip_scrape, sources, url)
+    return {
+        "status": "accepted",
+        "skip_scrape": skip_scrape,
+        "sources": sources,
+        "url": url,
+    }
