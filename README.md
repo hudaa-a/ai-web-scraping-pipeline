@@ -11,6 +11,44 @@ Lien : à venir
 - Démonstration de l'application : collecte d'un site, analyse IA, recherche dans le dashboard, adresse libre.
 - Partie de chaque membre : Sabrine, collecte et nettoyage ; Rania, intelligence artificielle ; Houda, base, API, dashboard et CI.
 
+## 2. Technologies et frameworks utilisés
+
+| Catégorie | Technologie | Version | Rôle dans le projet |
+| --- | --- | --- | --- |
+| Langage | Python | 3.11 | Langage du pipeline, de l'API, du dashboard et des tests |
+| Collecte | Requests | 2.34.2 | Téléchargement HTTP des pages statiques et des adresses libres |
+| Collecte | Beautiful Soup | 4.15.0 | Extraction HTML des citations, des produits et des pages génériques |
+| Collecte | Scrapy | 2.20.0 | Collecte paginée du catalogue books.toscrape.com |
+| Collecte | Playwright (Chromium) | 1.66.1 | Rendu JavaScript des citations et repli des pages trop courtes |
+| Collecte | trafilatura | 2.4.0 | Extraction du texte, du titre, de l'auteur et de la date d'un article |
+| Données | Pandas | 3.1.2 | Nettoyage, normalisation et production du contrat JSON |
+| Intelligence artificielle | Transformers | 5.27.1 | Chargement des pipelines de classification, zero-shot et NER |
+| Intelligence artificielle | PyTorch | 2.16.0+cpu | Moteur d'exécution des modèles Hugging Face |
+| Intelligence artificielle | Datasets | 5.2.0 | Jeux tokenisés pour le fine-tuning DistilBERT |
+| Intelligence artificielle | Accelerate | 1.16.0 | Entraînement du classifieur de livres |
+| Intelligence artificielle | huggingface_hub | 2.8.0 | Publication et téléchargement du modèle de genres |
+| Intelligence artificielle | scikit-learn | 1.10.0 | Accuracy, F1 macro et matrice de confusion dans le notebook |
+| Intelligence artificielle | Matplotlib | 3.11.2 | Figures d'évaluation enregistrées dans `docs/figures/` |
+| Intelligence artificielle | rania-kett/book-genre-distilbert | — | DistilBERT fine-tuné pour le genre des livres |
+| Intelligence artificielle | valhalla/distilbart-mnli-12-3 | — | Zero-shot des citations, des produits et des articles |
+| Intelligence artificielle | dslim/bert-base-NER | — | Extraction des entités nommées PER, LOC, ORG et MISC |
+| Stockage | PostgreSQL 16 (Docker) | 16 | Base des items, des entités et du journal des lancements |
+| Stockage | SQLAlchemy Core | 2.1.10 | Requêtes SQL, upsert des items et recherche plein texte |
+| Stockage | psycopg2 | 2.9.13 | Connecteur Python vers PostgreSQL |
+| API | FastAPI | 0.168.3 | Routes de recherche, de statistiques et de lancement du pipeline |
+| API | Uvicorn | 0.58.0 | Serveur ASGI de l'API |
+| API | Pydantic | 2.14.4 | Validation des paramètres et des réponses de l'API |
+| Dashboard | Streamlit | 1.68.0 | Interface de lancement, de recherche et d'exploration |
+| Dashboard | Plotly | 7.2.0 | Graphiques des catégories, de la confiance et des entités |
+| Qualité | pytest | 9.2.0 | Tests unitaires et d'intégration |
+| Qualité | httpx | 0.29.0 | Client HTTP des tests FastAPI |
+| Qualité | GitHub Actions | — | CI : PostgreSQL 16, installation et `pytest -q -m "not slow"` |
+| Outils | Docker et Docker Compose | — | Conteneur PostgreSQL 16 et volume persistant |
+| Outils | Git et GitHub | — | Versionnement du dépôt et badge des tests |
+| Outils | Jupyter | — | Notebook d'évaluation `notebooks/evaluation.ipynb` |
+| Outils | Cursor | — | Éditeur utilisé pour le développement |
+| Outils | python-dotenv | 1.2.4 | Lecture de `DATABASE_URL`, `API_URL` et `BOOK_MODEL` depuis `.env` |
+
 ## Conformité au sujet
 
 | Critère du sujet | Où c'est fait |
@@ -214,8 +252,6 @@ L'enrichissement (`nlp/enrich.py`) classe chaque enregistrement et extrait des e
 Le classifieur de livres part de `distilbert-base-uncased`. Il est entraîné sur 504 livres dont le genre du site est assez fréquent (au moins 25 exemples), avec un split 80/20 et la graine 42. `BOOK_MODEL` dans `.env` pointe vers le modèle publié. Si le dossier local `models/` est absent, le pipeline classe les livres en zero-shot avec les genres de repli de `nlp/labels.py`.
 
 La NER utilise [dslim/bert-base-NER](https://huggingface.co/dslim/bert-base-NER). Le texte est découpé en morceaux de 1 500 caractères. Les entités dont le score est inférieur à 0,80 sont écartées, et au plus 30 entités sont conservées. Les labels sont PER, LOC, ORG et MISC.
-
-Les versions installées, lues avec `pip freeze`, comprennent notamment `transformers==5.27.1`, `torch==2.16.0+cpu`, `datasets==5.2.0`, `accelerate==1.16.0` et `huggingface_hub==2.8.0`.
 
 Exemple d'un produit enrichi, lu sur l'API locale (`GET /items?type=product&limit=1`, puis `GET /items/00690c2a10449b40`) :
 
