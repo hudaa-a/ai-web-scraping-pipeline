@@ -36,12 +36,12 @@ def _sans_guillemets(texte):
     return texte
 
 
-def scrape_quotes(max_pages=10, delay=0.5):
+def scrape_quotes(start_url="https://quotes.toscrape.com/js/", max_pages=10, delay=0.5):
     """Parcourt les pages JS et renvoie les enregistrements bruts des citations."""
-    _verifier_robots(URL_DEPART)
+    _verifier_robots(start_url)
 
     citations = []
-    url_page = URL_DEPART
+    url_page = start_url
     pages_vues = 0
 
     with sync_playwright() as playwright:

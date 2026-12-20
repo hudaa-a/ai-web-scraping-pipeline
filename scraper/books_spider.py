@@ -19,11 +19,26 @@ class BooksSpider(scrapy.Spider):
         "FEED_EXPORT_ENCODING": "utf-8",
     }
 
+    def __init__(self, start_url=None, max_pages=None, **kwargs):
+        """Accepte start_url et max_pages passés par Scrapy avec -a."""
+        super().__init__(**kwargs)
+        # Adresse de départ : catalogue complet, ou une catégorie
+        self.start_urls = [start_url or "https://books.toscrape.com/"]
+        # None = pas de limite ; sinon on s'arrête après N pages de liste
+        self.max_pages = int(max_pages) if max_pages not in (None, "") else None
+        self.pages_liste = 0
+
     def parse(self, response):
         """Suit chaque fiche livre, puis la page suivante du catalogue."""
+        self.pages_liste += 1
+
         # Liens des livres : le titre cliquable dans chaque carte produit
         for lien_livre in response.css("article.product_pod h3 a::attr(href)").getall():
             yield response.follow(lien_livre, callback=self.parse_book)
+
+        # Arrêt demandé : on ne suit plus la pagination
+        if self.max_pages is not None and self.pages_liste >= self.max_pages:
+            return
 
         # Pagination : le lien "next" en bas de liste, s'il existe
         lien_suivant = response.css("li.next a::attr(href)").get()
