@@ -35,21 +35,9 @@ def _texte(noeud):
     return texte or None
 
 
-def scrape_products(start_url):
-    """Lit une seule page allinone et renvoie les produits bruts."""
-    if _lien_interdit(start_url):
-        raise PermissionError(f"Adresse interdite : {start_url}")
-
-    _verifier_robots(start_url)
-    reponse = requests.get(
-        start_url,
-        headers={"User-Agent": USER_AGENT},
-        timeout=TIMEOUT,
-    )
-    reponse.raise_for_status()
-    html = reponse.text
+def parse_html(html, url):
+    """Extrait les produits d'une page HTML déjà téléchargée."""
     soup = BeautifulSoup(html, "html.parser")
-
     # Cartes produit : div.thumbnail, sinon div.card
     cartes = soup.select("div.thumbnail") or soup.select("div.card")
     if not cartes:
@@ -58,7 +46,7 @@ def scrape_products(start_url):
         )
 
     # Dernière partie de l'adresse : laptops, tablets ou touch
-    site_category = urlparse(start_url).path.rstrip("/").split("/")[-1]
+    site_category = urlparse(url).path.rstrip("/").split("/")[-1]
     produits = []
 
     for carte in cartes:
@@ -66,7 +54,7 @@ def scrape_products(start_url):
         lien = carte.select_one("a.title")
         titre = lien.get("title") if lien else None
         href = lien.get("href") if lien else None
-        url_produit = urljoin(reponse.url, href) if href else None
+        url_produit = urljoin(url, href) if href else None
 
         # Prix affiché, ex. "$416.99"
         prix = _texte(carte.select_one("h4.price"))
@@ -99,3 +87,18 @@ def scrape_products(start_url):
         )
 
     return produits
+
+
+def scrape_products(start_url):
+    """Lit une seule page allinone et renvoie les produits bruts."""
+    if _lien_interdit(start_url):
+        raise PermissionError(f"Adresse interdite : {start_url}")
+
+    _verifier_robots(start_url)
+    reponse = requests.get(
+        start_url,
+        headers={"User-Agent": USER_AGENT},
+        timeout=TIMEOUT,
+    )
+    reponse.raise_for_status()
+    return parse_html(reponse.text, reponse.url)
