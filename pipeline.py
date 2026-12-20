@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import time
 from pathlib import Path
 
+from api.store import finish_run, save_records, start_run
 from nlp.enrich import enrich_all
 from scraper.run import scrape_and_clean
 
@@ -13,28 +15,40 @@ FICHIER_ENRICHED = Path("data/enriched.json")
 
 def run(skip_scrape=False, limit=None):
     """Enchaîne les étapes du pipeline et renvoie les enregistrements."""
-    # Étape 1 (Ishy)
-    print("1/3 Collecte et nettoyage")
-    if skip_scrape and FICHIER_CLEAN.exists():
-        with FICHIER_CLEAN.open(encoding="utf-8") as fichier:
-            enregistrements = json.load(fichier)
-    else:
-        enregistrements = scrape_and_clean(skip_scrape=skip_scrape)
+    debut = time.perf_counter()
+    run_id = start_run()
 
-    if limit is not None:
-        enregistrements = enregistrements[:limit]
+    try:
+        # Étape 1 (Ishy)
+        print("1/3 Collecte et nettoyage")
+        if skip_scrape and FICHIER_CLEAN.exists():
+            with FICHIER_CLEAN.open(encoding="utf-8") as fichier:
+                enregistrements = json.load(fichier)
+        else:
+            enregistrements = scrape_and_clean(skip_scrape=skip_scrape)
 
-    # Étape 2 (Rania)
-    print(f"2/3 Enrichissement IA de {len(enregistrements)} enregistrements")
-    enregistrements = enrich_all(enregistrements)
-    FICHIER_ENRICHED.write_text(
-        json.dumps(enregistrements, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+        if limit is not None:
+            enregistrements = enregistrements[:limit]
 
-    # Étape 3 (Huda)
+        # Étape 2 (Rania)
+        print(f"2/3 Enrichissement IA de {len(enregistrements)} enregistrements")
+        enregistrements = enrich_all(enregistrements)
+        FICHIER_ENRICHED.write_text(
+            json.dumps(enregistrements, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
-    return enregistrements
+        # Étape 3 (Huda)
+        print("3/3 Stockage dans PostgreSQL")
+        nombre = save_records(enregistrements)
+
+        duree = round(time.perf_counter() - debut, 2)
+        finish_run(run_id, "success", nombre, duree)
+        print(f"Durée totale : {duree} s")
+        return enregistrements
+    except Exception as erreur:
+        finish_run(run_id, "failed", message=str(erreur)[:500])
+        raise
 
 
 def main():
