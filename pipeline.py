@@ -13,7 +13,7 @@ FICHIER_CLEAN = Path("data/clean.json")
 FICHIER_ENRICHED = Path("data/enriched.json")
 
 
-def run(skip_scrape=False, limit=None):
+def run(skip_scrape=False, limit=None, sources=None):
     """Enchaîne les étapes du pipeline et renvoie les enregistrements."""
     debut = time.perf_counter()
     run_id = start_run()
@@ -21,11 +21,14 @@ def run(skip_scrape=False, limit=None):
     try:
         # Étape 1 (Ishy)
         print("1/3 Collecte et nettoyage")
-        if skip_scrape and FICHIER_CLEAN.exists():
+        if skip_scrape and FICHIER_CLEAN.exists() and sources is None:
             with FICHIER_CLEAN.open(encoding="utf-8") as fichier:
                 enregistrements = json.load(fichier)
         else:
-            enregistrements = scrape_and_clean(skip_scrape=skip_scrape)
+            enregistrements = scrape_and_clean(
+                sources=sources,
+                skip_scrape=skip_scrape,
+            )
 
         if limit is not None:
             enregistrements = enregistrements[:limit]
@@ -65,8 +68,14 @@ def main():
         default=None,
         help="Ne garder que les N premiers enregistrements",
     )
+    parser.add_argument(
+        "--source",
+        action="append",
+        dest="sources",
+        help="Clé d'une source à collecter (répétable)",
+    )
     args = parser.parse_args()
-    run(skip_scrape=args.skip_scrape, limit=args.limit)
+    run(skip_scrape=args.skip_scrape, limit=args.limit, sources=args.sources)
 
 
 if __name__ == "__main__":
