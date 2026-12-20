@@ -3,6 +3,7 @@
 import argparse
 import json
 import time
+from collections import Counter
 from pathlib import Path
 
 from api.store import finish_run, save_records, start_run
@@ -30,9 +31,14 @@ def run(skip_scrape=False, limit=None):
         if limit is not None:
             enregistrements = enregistrements[:limit]
 
-        # Étape 2 (Rania)
+        # Étape 2 (Rania) : uniquement les enregistrements renvoyés par l'étape 1.
         print(f"2/3 Enrichissement IA de {len(enregistrements)} enregistrements")
         enregistrements = enrich_all(enregistrements)
+        comptes = Counter(record.get("type") for record in enregistrements)
+        print(
+            "Types enrichis : "
+            + ", ".join(f"{typ}={n}" for typ, n in sorted(comptes.items(), key=lambda item: str(item[0])))
+        )
         FICHIER_ENRICHED.write_text(
             json.dumps(enregistrements, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
