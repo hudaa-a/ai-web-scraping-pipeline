@@ -215,6 +215,40 @@ Le classifieur de livres part de `distilbert-base-uncased`. Il est entraîné su
 
 La NER utilise [dslim/bert-base-NER](https://huggingface.co/dslim/bert-base-NER). Le texte est découpé en morceaux de 1 500 caractères. Les entités dont le score est inférieur à 0,80 sont écartées, et au plus 30 entités sont conservées. Les labels sont PER, LOC, ORG et MISC.
 
+Les versions installées, lues avec `pip freeze`, comprennent notamment `transformers==5.27.1`, `torch==2.16.0+cpu`, `datasets==5.2.0`, `accelerate==1.16.0` et `huggingface_hub==2.8.0`.
+
+Exemple d'un produit enrichi, lu sur l'API locale (`GET /items?type=product&limit=1`, puis `GET /items/00690c2a10449b40`) :
+
+```json
+{
+  "id": "00690c2a10449b40",
+  "url": "https://webscraper.io/test-sites/e-commerce/allinone/product/24",
+  "source": "webscraper.io",
+  "type": "product",
+  "title": "Galaxy Note 10.1",
+  "description": "10.1\", 32GB, Black",
+  "price": 587.99,
+  "rating": 2,
+  "in_stock": null,
+  "author": null,
+  "site_category": "tablets",
+  "tags": ["6 reviews"],
+  "published_date": null,
+  "scraped_at": "2026-12-20T16:46:44.933344+00:00",
+  "category": "multimedia and entertainment",
+  "category_score": 0.48919818,
+  "entities": [
+    {
+      "text": "Black",
+      "label": "MISC",
+      "score": 0.927
+    }
+  ]
+}
+```
+
+Le zero-shot classe ce produit en `multimedia and entertainment` (score 0,489). La NER retient une seule entité au-dessus du seuil 0,80 : `Black` (`MISC`, 0,927).
+
 ### Comparaison des modèles
 
 Sur le même jeu de test de 101 livres, le notebook compare trois approches :
