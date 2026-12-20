@@ -6,7 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scraper.clean import clean
+from scraper.clean import clean, make_id
+from scraper.generic import scrape_url
 from scraper.products_static import scrape_products
 from scraper.quotes_playwright import scrape_quotes
 from scraper.quotes_static import scrape_quotes_api, scrape_quotes_html
@@ -109,8 +110,26 @@ def _fusionner_par_id(anciens, nouveaux):
     return [par_id[identifiant] for identifiant in ordre]
 
 
-def scrape_and_clean(sources=None, skip_scrape=False):
+def _traiter_url(url, skip_scrape):
+    """Collecte une URL libre, la nettoie et la fusionne dans data/clean.json."""
+    identifiant = make_id(url)
+    chemin = DOSSIER_RAW / f"url_{identifiant}.json"
+    if skip_scrape and chemin.exists():
+        bruts = _lire_json(chemin)
+    else:
+        bruts = scrape_url(url)
+        _ecrire_json(chemin, bruts)
+    return clean(bruts)
+
+
+def scrape_and_clean(sources=None, skip_scrape=False, url=None):
     """Collecte les sources choisies, nettoie, fusionne data/clean.json et renvoie ces enregistrements."""
+    if url:
+        choisis = _traiter_url(url, skip_scrape)
+        anciens = _lire_json(FICHIER_CLEAN) if FICHIER_CLEAN.exists() else []
+        _ecrire_json(FICHIER_CLEAN, _fusionner_par_id(anciens, choisis))
+        return choisis
+
     if sources is None:
         sources = list(DEFAULT_SOURCES)
 
@@ -156,6 +175,11 @@ def main():
         action="store_true",
         help="Réutilise data/raw/*.json sans relancer les scrapers",
     )
+    parser.add_argument(
+        "--url",
+        default=None,
+        help="Adresse d'une page publique à collecter comme article",
+    )
     args = parser.parse_args()
 
     if args.list:
@@ -165,6 +189,7 @@ def main():
     enregistrements = scrape_and_clean(
         sources=args.sources,
         skip_scrape=args.skip_scrape,
+        url=args.url,
     )
     print(len(enregistrements))
 

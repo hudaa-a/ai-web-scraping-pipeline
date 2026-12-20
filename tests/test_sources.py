@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from scraper.clean import clean
+from scraper.generic import check_url
 from scraper.products_static import parse_html as parse_products
 from scraper.quotes_static import parse_html as parse_quotes
 from scraper.sources import SOURCES, get_source
@@ -86,3 +87,16 @@ def test_clean_produit_brut_donne_un_contrat():
     assert isinstance(item["rating"], int)
     assert isinstance(item["id"], str)
     assert len(item["id"]) == 16
+
+
+def test_check_url_refuse_les_adresses_privees():
+    """check_url n'accepte que les pages http(s) publiques."""
+    for adresse in (
+        "http://localhost",
+        "http://127.0.0.1",
+        "http://192.168.1.1",
+        "ftp://exemple.com",
+    ):
+        with pytest.raises(ValueError):
+            check_url(adresse)
+    check_url("https://example.com")
