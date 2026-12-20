@@ -1,0 +1,30 @@
+[
+  {
+    "text": "In London, editor Amelia Hart asks the BBC to follow a missing manuscript from Bloomsbury to Edinburgh.",
+    "entities": [
+      {"text": "London", "label": "LOC"},
+      {"text": "Amelia Hart", "label": "PER"},
+      {"text": "BBC", "label": "ORG"},
+      {"text": "Bloomsbury", "label": "LOC"},
+      {"text": "Edinburgh", "label": "LOC"}
+    ]
+  },
+  {
+    "text": "Inspector Tomas Novak follows a coded diary from Prague to Vienna, with help from Interpol.",
+    "entities": [
+      {"text": "Tomas Novak", "label": "PER"},
+      {"text": "Prague", "label": "LOC"},
+      {"text": "Vienna", "label": "LOC"},
+      {"text": "Interpol", "label": "ORG"}
+    ]
+  },
+  {
+    "text": "Elena Vargas meets pianist Marc Dubois in Seville, where Radio France records their first concert.",
+    "entities": [
+      {"text": "Elena Vargas", "label": "PER"},
+      {"text": "Marc Dubois", "label": "PER"},
+      {"text": "Seville", "label": "LOC"},
+      {"text": "Radio France", "label": "ORG"}
+    ]
+  }
+]
