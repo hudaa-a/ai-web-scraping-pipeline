@@ -1,6 +1,186 @@
-# AI-Powered Web Scraping
+# TRACE · AI-Powered Web Scraping and Intelligent Data Extraction
 
-Membres :
-- Sabrine 
-- Rania
-- Houda
+[![Tests](https://github.com/hudaa-a/ai-web-scraping-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/hudaa-a/ai-web-scraping-pipeline/actions/workflows/tests.yml)
+
+TRACE collecte des livres, des citations, des produits et des articles depuis des sites d'entraînement au scraping et depuis une adresse publique, puis nettoie chaque enregistrement selon le contrat JSON du projet. Des modèles Hugging Face Transformers classent les textes et extraient des entités nommées, avant stockage dans PostgreSQL. Une API FastAPI et un dashboard Streamlit permettent de lancer le pipeline, de rechercher les items et d'explorer les résultats.
+
+## Conformité au sujet
+
+| Critère du sujet | Où c'est fait |
+| --- | --- |
+| Collecte autorisée | `scraper/` : sites d'entraînement, lecture de `robots.txt`, User-Agent identifié |
+| Extraction de champs (noms, prix, descriptions, dates de publication) | `scraper/books_spider.py`, `scraper/quotes_playwright.py`, `scraper/quotes_static.py`, `scraper/products_static.py`, `scraper/generic.py`, puis `scraper/clean.py` |
+| Requests | `scraper/quotes_static.py`, `scraper/products_static.py`, `scraper/generic.py` |
+| Beautiful Soup | `scraper/quotes_static.py`, `scraper/products_static.py` |
+| Scrapy | `scraper/books_spider.py` |
+| Playwright | `scraper/quotes_playwright.py`, repli JavaScript dans `scraper/generic.py` |
+| Hugging Face Transformers (classification et NER) | `nlp/enrich.py`, `nlp/train_classifier.py`, `nlp/labels.py` |
+| Pandas | `scraper/clean.py` |
+| PostgreSQL | `db/init.sql`, `docker-compose.yml`, `api/store.py` |
+| FastAPI | `api/main.py` |
+| Dashboard avec recherche | `dashboard/app.py`, `dashboard/views/explorer.py` |
+| Pipeline automatisé | `pipeline.py`, `POST /run-pipeline`, `dashboard/views/pipeline_view.py` |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    sources[Sources web] --> scrapers[Scrapers]
+    scrapers --> nettoyage[Nettoyage Pandas]
+    nettoyage --> ia[IA Transformers]
+    ia --> postgres[PostgreSQL]
+    postgres --> fastapi[FastAPI]
+    fastapi --> dashboard[Dashboard Streamlit]
+```
+
+Le format de chaque enregistrement est décrit dans [docs/contract.md](docs/contract.md).
+
+## Installation
+
+Commandes pour Windows Git Bash, depuis la racine du dépôt :
+
+```bash
+python -m venv .venv
+source .venv/Scripts/activate
+pip install -r requirements.txt
+playwright install chromium
+cp .env.example .env
+docker compose up -d
+```
+
+`.env.example` définit `DATABASE_URL`, `API_URL`, `BOOK_MODEL` et `DB_PORT`. Si le port 5432 est déjà pris, changez `DB_PORT` et le port de `DATABASE_URL`.
+
+## Utilisation
+
+Toutes les commandes se lancent depuis la racine, avec l'environnement virtuel activé.
+
+Pipeline complet, ou une source, une adresse libre, un rejeu sans collecte, ou un sous-ensemble :
+
+```bash
+python pipeline.py
+python pipeline.py --source books_mystery --source quotes_html
+python pipeline.py --url https://example.com/article
+python pipeline.py --skip-scrape
+python pipeline.py --limit 20
+```
+
+`--source` est répétable. Sans `--source` ni `--url`, le pipeline collecte `books_all` et `quotes_js`. `--skip-scrape` réutilise `data/clean.json` s'il existe et qu'aucune source ni URL n'est indiquée.
+
+Lister les sources du catalogue :
+
+```bash
+python -m scraper.run --list
+```
+
+API FastAPI, puis documentation interactive sur [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) :
+
+```bash
+uvicorn api.main:app --reload
+```
+
+Dashboard Streamlit, qui lit `API_URL` dans `.env` :
+
+```bash
+streamlit run dashboard/app.py
+```
+
+Tests rapides, sans les tests marqués `slow` :
+
+```bash
+pytest -q -m "not slow"
+```
+
+## Structure du dépôt
+
+```
+scraper/                 Collecte Scrapy, Playwright, Requests et nettoyage Pandas
+nlp/                     Classification, NER, entraînement et publication du modèle
+notebooks/               Notebook d'évaluation des modèles
+db/                      Schéma PostgreSQL exécuté au premier démarrage Docker
+api/                     API FastAPI, connexion SQLAlchemy et enregistrement des items
+dashboard/               Application Streamlit TRACE
+docs/                    Contrat JSON et figures d'évaluation
+data/                    Jeu d'exemple ; les collectes brutes vont dans data/raw/
+tests/                   Tests pytest et fixtures HTML
+.github/workflows/       Workflow GitHub Actions Tests
+pipeline.py              Enchaîne collecte, enrichissement et stockage
+docker-compose.yml       Conteneur PostgreSQL 16
+requirements.txt         Dépendances Python
+.env.example             Variables d'environnement à copier vers .env
+pytest.ini               Configuration pytest et marqueur slow
+```
+
+## Équipe
+
+| Membre | Rôle |
+| --- | --- |
+| Sabrine (Ishy) | Collecte et nettoyage |
+| Rania | Intelligence artificielle |
+| Houda | Base, API, dashboard et CI |
+
+## Éthique et légalité
+
+- Les sources du catalogue sont des sites d'entraînement au scraping : [books.toscrape.com](https://books.toscrape.com/), [quotes.toscrape.com](https://quotes.toscrape.com/) et [webscraper.io](https://webscraper.io/test-sites/e-commerce/allinone).
+- `robots.txt` est vérifié dans le code avant la collecte.
+- Chaque scraper s'identifie avec le User-Agent `ai-web-scraping-pipeline/1.0 (projet etudiant; https://github.com/hudaa-a/ai-web-scraping-pipeline)`.
+- Une pause d'au moins 0,5 s sépare les requêtes paginées.
+- Sur webscraper.io, les liens de pagination `?page=` et les fiches `/test-sites/product/` ne sont jamais suivis.
+- Une adresse libre passe par `check_url` : seuls HTTP et HTTPS publics sont acceptés ; les réseaux privés, locaux, lien-local et réservés sont refusés.
+- Le pipeline collecte des contenus publics de catalogue. Il ne collecte ni compte, ni e-mail, ni autre donnée personnelle d'utilisateur.
+
+## Collecte et nettoyage
+
+Le catalogue `scraper/sources.py` contient 14 sources. Sans `--source` ni `--url`, la collecte utilise `books_all` et `quotes_js`.
+
+| Clé | Site | Page | Technique | Type |
+| --- | --- | --- | --- | --- |
+| `books_all` | Books to Scrape | Tout le catalogue | Scrapy, HTML statique paginé | `book` |
+| `books_mystery` | Books to Scrape | Mystery | Scrapy, HTML statique paginé | `book` |
+| `books_travel` | Books to Scrape | Travel | Scrapy, HTML statique paginé | `book` |
+| `books_scifi` | Books to Scrape | Science Fiction | Scrapy, HTML statique paginé | `book` |
+| `books_poetry` | Books to Scrape | Poetry | Scrapy, HTML statique paginé | `book` |
+| `books_history` | Books to Scrape | History | Scrapy, HTML statique paginé | `book` |
+| `quotes_js` | Quotes to Scrape | Version JavaScript | Playwright, citations rendues en JavaScript | `quote` |
+| `quotes_html` | Quotes to Scrape | Version HTML | HTML statique, citations déjà présentes | `quote` |
+| `quotes_scroll` | Quotes to Scrape | Défilement infini | API JSON, chargement au défilement | `quote` |
+| `quotes_love` | Quotes to Scrape | Tag love | HTML statique, citations déjà présentes | `quote` |
+| `quotes_humor` | Quotes to Scrape | Tag humor | HTML statique, citations déjà présentes | `quote` |
+| `products_laptops` | Web Scraper (e-commerce) | Ordinateurs portables | HTML e-commerce, fiches produits | `product` |
+| `products_tablets` | Web Scraper (e-commerce) | Tablettes | HTML e-commerce, fiches produits | `product` |
+| `products_phones` | Web Scraper (e-commerce) | Téléphones | HTML e-commerce, fiches produits | `product` |
+
+Le mode adresse libre (`--url`, `scraper/generic.py`) collecte une page publique comme article. `check_url` n'accepte que HTTP ou HTTPS, résout le DNS et refuse les adresses privées, locales, lien-local ou réservées. `robots.txt` est lu avec le User-Agent du projet : 200 applique les règles, 404 ou 410 autorise tout, 401, 403 ou une erreur réseau refuse la collecte. Seul le HTML est accepté, dans la limite de 5 Mo. L'URL après redirection est revérifiée. Le texte, le titre, l'auteur et la date sont extraits avec trafilatura. Si le texte fait moins de 200 caractères, Playwright recharge la page ; en dessous de ce seuil, la collecte échoue. La description est tronquée à 20 000 caractères.
+
+`scraper/clean.py` produit le contrat JSON avec Pandas :
+
+- Les textes sont normalisés en NFKC, le suffixe `...more` est retiré, les espaces sont réduits. Si les 40 premiers caractères d'une description réapparaissent plus loin, seul le texte à partir de la seconde occurrence est conservé.
+- Le prix est le premier nombre trouvé dans `price_raw` (ou `price`), converti en float ; sinon `null`. Les symboles `£` et `$` sont ignorés.
+- La note devient un entier de 1 à 5 : `One`…`Five` pour les livres, ou une valeur déjà numérique. Hors de cet intervalle, elle vaut `null`.
+- `in_stock` est vrai si le texte contient `In stock`. Pour un produit ou un article, il reste `null`.
+- Les dates sont converties en `AAAA-MM-JJ` (`AAAA-MM-JJ`, `JJ/MM/AAAA`, `AAAA/MM/JJ`, `JJ-MM-AAAA`, puis lecture Pandas). Une date illisible devient `null`.
+- Les lignes sans `url`, `title` ou `description` sont supprimées. Les doublons sont retirés d'abord par `url`, puis par le couple (`type`, `description`).
+- L'identifiant est les 16 premiers caractères du SHA-1 de l'URL. `category`, `category_score` et `entities` restent vides jusqu'à l'enrichissement.
+
+`data/clean.json` contient actuellement 1 250 enregistrements :
+
+| Source | Enregistrements |
+| --- | --- |
+| `books.toscrape.com` | 998 |
+| `webscraper.io` | 137 |
+| `quotes.toscrape.com` | 114 |
+| `en.wikipedia.org` | 1 |
+
+## Intelligence artificielle
+
+À compléter
+
+## Base, API et dashboard
+
+À compléter
+
+## Limites et perspectives
+
+- Les livres, citations et produits n'exposent pas de date de publication : `published_date` reste vide, sauf pour un article dont la page fournit une date.
+- Le classifieur de livres DistilBERT atteint environ 0,67 d'accuracy et 0,57 de F1 macro sur le jeu de test du notebook ; les citations, produits et articles sont classés en zero-shot, moins précis.
+- La collecte produits se limite aux pages all-in-one de webscraper.io, sans pagination ni fiches détaillées.
+- L'enrichissement charge des modèles Hugging Face et peut être long ; `--limit` permet un essai court, et le dashboard exige que PostgreSQL et FastAPI soient déjà lancés.
