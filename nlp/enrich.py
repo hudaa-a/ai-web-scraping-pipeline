@@ -9,7 +9,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from nlp.labels import FALLBACK_BOOK_GENRES, PRODUCT_USES, QUOTE_THEMES
+from nlp.labels import ARTICLE_TOPICS, FALLBACK_BOOK_GENRES, PRODUCT_USES, QUOTE_THEMES
 
 load_dotenv()
 
@@ -19,6 +19,7 @@ ZERO_SHOT_MODEL = "valhalla/distilbart-mnli-12-3"
 NER_MODEL = "dslim/bert-base-NER"
 NER_CHUNK_SIZE = 1500
 NER_MIN_SCORE = 0.80
+NER_MAX_ENTITIES = 30
 
 
 def _chemin_local_absent(modele):
@@ -95,7 +96,10 @@ def extract_entities(text):
     for debut in range(0, len(text), NER_CHUNK_SIZE):
         morceau = text[debut : debut + NER_CHUNK_SIZE]
         bruts.extend(ner()(morceau))
-    return clean_entities(bruts)
+    propres = clean_entities(bruts)
+    # On garde au plus les 30 entités au meilleur score.
+    propres.sort(key=lambda entite: entite["score"], reverse=True)
+    return propres[:NER_MAX_ENTITIES]
 
 
 def text_of(record):
@@ -106,7 +110,7 @@ def text_of(record):
 
 
 def classify(record):
-    """Prédit (label, score) pour un livre, une citation ou un produit."""
+    """Prédit (label, score) pour un livre, une citation, un produit ou un article."""
     texte = text_of(record)
     type_record = record.get("type")
 
@@ -117,15 +121,22 @@ def classify(record):
             resultat = classifieur(texte, truncation=True, max_length=256)[0]
             return resultat["label"], float(resultat["score"])
         labels = FALLBACK_BOOK_GENRES
+        texte = texte[:1000]
     elif type_record == "quote":
         labels = QUOTE_THEMES
+        texte = texte[:1000]
     elif type_record == "product":
         labels = PRODUCT_USES
+        texte = texte[:1000]
+    elif type_record == "article":
+        # Pour un article : le titre et les 1000 premiers caractères du texte.
+        labels = ARTICLE_TOPICS
+        titre = record.get("title") or ""
+        texte = titre + ". " + (record.get("description") or "")[:1000]
     else:
         raise ValueError(f"Type d'enregistrement inconnu : {type_record}")
 
-    # Zero-shot : le texte est limité à 1000 caractères.
-    resultat = zero_shot()(texte[:1000], candidate_labels=labels)
+    resultat = zero_shot()(texte, candidate_labels=labels)
     return resultat["labels"][0], float(resultat["scores"][0])
 
 
@@ -135,7 +146,7 @@ def enrich(record):
     label, score = classify(record)
     copie["category"] = label
     copie["category_score"] = score
-    # La NER s'applique aux livres, citations et produits.
+    # La NER s'applique au texte complet, déjà découpé en morceaux de 1500 caractères.
     copie["entities"] = extract_entities(copie.get("description") or "")
     return copie
 
