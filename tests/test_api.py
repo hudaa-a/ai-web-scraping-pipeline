@@ -122,6 +122,21 @@ def test_stats_au_moins_20_items():
     assert data["totals"]["n_items"] >= 20
 
 
+def test_stats_by_type():
+    reponse = client.get("/stats")
+    assert reponse.status_code == 200
+    by_type = reponse.json()["by_type"]
+    assert by_type
+    types = {ligne["type"] for ligne in by_type}
+    assert "book" in types
+    assert "quote" in types
+    for ligne in by_type:
+        assert {"type", "count", "avg_price"} <= set(ligne)
+        assert ligne["count"] >= 1
+        if ligne["type"] in ("quote", "article"):
+            assert ligne["avg_price"] is None
+
+
 def test_sources_trois_sites_quatorze_pages():
     reponse = client.get("/sources")
     assert reponse.status_code == 200

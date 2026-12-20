@@ -17,8 +17,8 @@ from theme import AMBER, CORAL, CYAN, MUTED, VIOLET
 from ui import empty_state, pipeline_flow, section_label
 
 # Choix hors catalogue, affichés en premier et en dernier dans la liste des sites.
-SITE_ORIGINE = "⭐ Sources d'origine (livres + citations JS)"
-SITE_LIBRE = "🌐 Autre site (adresse libre)"
+SITE_ORIGINE = "Sources d'origine — livres + citations JS"
+SITE_LIBRE = "Autre site — adresse libre"
 
 # Couleur du badge selon le type d'enregistrement.
 COULEURS_TYPE = {
@@ -63,6 +63,7 @@ def etapes_pipeline(stats):
     totaux = stats.get("totals") or {}
     n_items = int(totaux.get("n_items") or 0)
     n_collecte = _somme(stats.get("by_source"))
+    n_sources = len(stats.get("by_source") or [])
     n_classes = _somme(stats.get("by_category"))
     en_cours = _pipeline_en_cours(stats)
 
@@ -71,7 +72,7 @@ def etapes_pipeline(stats):
             "nom": "COLLECT",
             "etat": _etat(n_collecte, en_cours),
             "chiffre": n_collecte,
-            "phrase": "2 sources web",
+            "phrase": f"{n_sources} sources web",
         },
         {
             "nom": "CLEAN",

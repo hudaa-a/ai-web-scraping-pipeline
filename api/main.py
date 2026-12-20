@@ -223,14 +223,32 @@ def stats():
             text(
                 """
                 SELECT
+                    type,
                     category,
                     COUNT(*) AS count,
                     ROUND(AVG(price)::numeric, 2) AS avg_price,
                     ROUND(AVG(category_score)::numeric, 2) AS avg_score
                 FROM items
                 WHERE category IS NOT NULL
-                GROUP BY category
+                GROUP BY type, category
                 ORDER BY count DESC, category
+                """
+            )
+        ).mappings().all()
+
+        par_type = conn.execute(
+            text(
+                """
+                SELECT
+                    type,
+                    COUNT(*) AS count,
+                    CASE
+                        WHEN type IN ('quote', 'article') THEN NULL
+                        ELSE ROUND(AVG(price)::numeric, 2)
+                    END AS avg_price
+                FROM items
+                GROUP BY type
+                ORDER BY type
                 """
             )
         ).mappings().all()
@@ -272,6 +290,7 @@ def stats():
     return {
         "totals": _json_ligne(totaux),
         "by_category": [_json_ligne(ligne) for ligne in par_categorie],
+        "by_type": [_json_ligne(ligne) for ligne in par_type],
         "by_source": [_json_ligne(ligne) for ligne in par_source],
         "top_entities": [_json_ligne(ligne) for ligne in top_entites],
         "last_runs": [_json_ligne(ligne) for ligne in derniers_runs],
