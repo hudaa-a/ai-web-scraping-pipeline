@@ -4,6 +4,13 @@
 
 TRACE collecte des livres, des citations, des produits et des articles depuis des sites d'entraînement au scraping et depuis une adresse publique, puis nettoie chaque enregistrement selon le contrat JSON du projet. Des modèles Hugging Face Transformers classent les textes et extraient des entités nommées, avant stockage dans PostgreSQL. Une API FastAPI et un dashboard Streamlit permettent de lancer le pipeline, de rechercher les items et d'explorer les résultats.
 
+## 1. Vidéo de présentation et démo
+
+Lien : à venir
+
+- Démonstration de l'application : collecte d'un site, analyse IA, recherche dans le dashboard, adresse libre.
+- Partie de chaque membre : Sabrine, collecte et nettoyage ; Rania, intelligence artificielle ; Houda, base, API, dashboard et CI.
+
 ## Conformité au sujet
 
 | Critère du sujet | Où c'est fait |
@@ -37,6 +44,14 @@ Le format de chaque enregistrement est décrit dans [docs/contract.md](docs/cont
 
 ## Installation
 
+### Prérequis
+
+- Windows avec Git Bash, ou Linux / macOS
+- Python 3.11
+- Git
+- Docker Desktop lancé
+- Environ 3 Go libres pour les modèles Hugging Face, téléchargés automatiquement au premier lancement. Aucun compte Hugging Face n'est nécessaire : le modèle `rania-kett/book-genre-distilbert` est public.
+
 Commandes pour Windows Git Bash, depuis la racine du dépôt :
 
 ```bash
@@ -49,6 +64,21 @@ docker compose up -d
 ```
 
 `.env.example` définit `DATABASE_URL`, `API_URL`, `BOOK_MODEL` et `DB_PORT`. Si le port 5432 est déjà pris, changez `DB_PORT` et le port de `DATABASE_URL`.
+
+### Ordre de lancement
+
+1. `docker compose up -d`
+2. `python pipeline.py` (le premier lancement est long, le temps de télécharger les modèles ; `python pipeline.py --limit 20` pour un essai rapide)
+3. `uvicorn api.main:app --reload`
+4. `streamlit run dashboard/app.py` dans un second terminal, puis ouvrir [http://localhost:8501](http://localhost:8501)
+
+### Problèmes fréquents
+
+| Problème | Solution |
+| --- | --- |
+| WinError 10013 sur le port 8000 | Lancer uvicorn avec `--port 8080` et mettre `API_URL=http://localhost:8080` dans `.env` |
+| Port 5432 déjà pris par un PostgreSQL local | Mettre `DB_PORT=55432` dans `.env` et le même port dans `DATABASE_URL`, puis `docker compose down` et `docker compose up -d` |
+| Dashboard « API injoignable » | L'API n'est pas lancée, ou `API_URL` ne correspond pas au port |
 
 ## Utilisation
 
