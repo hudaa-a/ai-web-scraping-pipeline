@@ -228,3 +228,4 @@ __marimo__/
 data/raw/
 models/
 *.ipynb_checkpoints
+.cursor/
