@@ -230,3 +230,4 @@ models/
 *.ipynb_checkpoints
 videos/
 demo_video.py
+.cursor/
