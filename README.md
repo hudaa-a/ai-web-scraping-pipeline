@@ -6,7 +6,7 @@ TRACE collecte des livres, des citations, des produits et des articles depuis de
 
 ## 1. Vidéo de présentation et démo
 
-Lien : à venir
+Lien : [présentation et démo TRACE](https://drive.google.com/file/d/1ChBsR1c-cbr7BjqBOluGp15sUaW1z01c/view?usp=drive_link)
 
 - Démonstration de l'application : collecte d'un site, analyse IA, recherche dans le dashboard, adresse libre.
 - Partie de chaque membre : Sabrine, collecte et nettoyage ; Rania, intelligence artificielle ; Houda, base, API, dashboard et CI.
