@@ -228,4 +228,6 @@ __marimo__/
 data/raw/
 models/
 *.ipynb_checkpoints
+videos/
+demo_video.py
 .cursor/
