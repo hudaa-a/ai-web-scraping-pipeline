@@ -20,7 +20,7 @@ def run(skip_scrape=False, limit=None, sources=None, url=None):
     run_id = start_run()
 
     try:
-        # Étape 1 (Ishy)
+        # Étape 1 (Sabrine)
         print("1/3 Collecte et nettoyage")
         if skip_scrape and FICHIER_CLEAN.exists() and sources is None and url is None:
             with FICHIER_CLEAN.open(encoding="utf-8") as fichier:

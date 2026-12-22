@@ -1,6 +1,6 @@
 # Contrat JSON d'un enregistrement
 
-Chaque livre ou citation circule dans le pipeline sous la forme d'un objet JSON unique. Ishy remplit les champs de collecte. Rania enrichit ensuite `category`, `category_score` et `entities`.
+Chaque livre ou citation circule dans le pipeline sous la forme d'un objet JSON unique. Sabrine remplit les champs de collecte. Rania enrichit ensuite `category`, `category_score` et `entities`.
 
 ## Exemple d'un livre enrichi
 
@@ -38,20 +38,20 @@ L'`id` réel est formé des 16 premiers caractères du SHA-1 de l'`url`. Dans `d
 
 | Champ | Type | Rempli par |
 | --- | --- | --- |
-| `id` | string (16 premiers caractères du SHA-1 de l'url) | Ishy |
-| `url` | string | Ishy |
-| `source` | string | Ishy |
-| `type` | string (`"book"` ou `"quote"`) | Ishy |
-| `title` | string | Ishy |
-| `description` | string (texte nettoyé) | Ishy |
-| `price` | float ou null | Ishy |
-| `rating` | int (1-5) ou null | Ishy |
-| `in_stock` | bool ou null | Ishy |
-| `author` | string ou null | Ishy |
-| `site_category` | string (genre du site pour un livre, premier tag pour une citation) | Ishy |
-| `tags` | liste de strings | Ishy |
-| `published_date` | string (`AAAA-MM-JJ`) ou null | Ishy |
-| `scraped_at` | string (ISO 8601 UTC) | Ishy |
+| `id` | string (16 premiers caractères du SHA-1 de l'url) | Sabrine |
+| `url` | string | Sabrine |
+| `source` | string | Sabrine |
+| `type` | string (`"book"` ou `"quote"`) | Sabrine |
+| `title` | string | Sabrine |
+| `description` | string (texte nettoyé) | Sabrine |
+| `price` | float ou null | Sabrine |
+| `rating` | int (1-5) ou null | Sabrine |
+| `in_stock` | bool ou null | Sabrine |
+| `author` | string ou null | Sabrine |
+| `site_category` | string (genre du site pour un livre, premier tag pour une citation) | Sabrine |
+| `tags` | liste de strings | Sabrine |
+| `published_date` | string (`AAAA-MM-JJ`) ou null | Sabrine |
+| `scraped_at` | string (ISO 8601 UTC) | Sabrine |
 | `category` | string (prédiction du modèle) ou null | Rania |
 | `category_score` | float (0-1) ou null | Rania |
 | `entities` | liste de `{text, label, score}` | Rania |
